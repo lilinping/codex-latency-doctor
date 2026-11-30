@@ -6,7 +6,7 @@ Codex 长时间没有可见进度时，用这个本地工具查看上下文压�
 
 ## 安装教程
 
-推荐通过 Codex 插件市场安装技能，自动跟随本仓库的 `main` 分支。单独使用 CLI 时，下方命令安装已发布的 v0.6.0 wheel。
+推荐通过 Codex 插件市场安装技能，自动跟随本仓库的 `main` 分支。单独使用 CLI 时，下方命令安装已发布的 v0.9.0 wheel。
 
 支持 Windows 10/11、macOS 和 Linux。需要 Python 3.11 或以上版本。先核对版本。
 
@@ -34,10 +34,10 @@ $codex-latency-doctor:codex-latency-doctor 只读排查最近 24 小时的卡顿
 
 **从旧版迁移。** `$skill-installer` 安装的是一次性副本，安装地址中写 `main` 也一样。先执行上面的两条市场安装命令，在新聊天确认能选到新版，再把旧的 `skills/codex-latency-doctor` 文件夹移到 Codex 的 `skills` 目录之外作为备份。Codex 默认目录为用户主目录下的 `.codex`，自定义位置以 `CODEX_HOME` 为准。保存过旧目录绝对路径的提示词可改用上面的技能全名。
 
-**固定版本。** 需要固定在 v0.6.0 或使用尚无插件功能的 Codex 时，在聊天里运行下面的指令。此方式保留固定副本，技能名为 `$codex-latency-doctor`。
+**固定版本。** 需要固定在 v0.9.0 或使用尚无插件功能的 Codex 时，在聊天里运行下面的指令。此方式保留固定副本，技能名为 `$codex-latency-doctor`。
 
 ```text
-$skill-installer 请从 https://github.com/lilinping/codex-latency-doctor/tree/v0.6.0/skills/codex-latency-doctor 安装技能
+$skill-installer 请从 https://github.com/lilinping/codex-latency-doctor/tree/v0.9.0/skills/codex-latency-doctor 安装技能
 ```
 
 ### Windows PowerShell 安装 CLI
@@ -49,7 +49,7 @@ $skill-installer 请从 https://github.com/lilinping/codex-latency-doctor/tree/v
 ```powershell
 py -3 -m venv .venv
 $doctorPython = '.\.venv\Scripts\python.exe'
-& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.6.0/codex_latency_doctor-0.6.0-py3-none-any.whl'
+& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.9.0/codex_latency_doctor-0.9.0-py3-none-any.whl'
 & $doctorPython -m codex_latency_doctor --version
 & $doctorPython -m codex_latency_doctor audit --hours 24
 ```
@@ -61,7 +61,7 @@ $doctorPython = '.\.venv\Scripts\python.exe'
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.6.0/codex_latency_doctor-0.6.0-py3-none-any.whl'
+python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.9.0/codex_latency_doctor-0.9.0-py3-none-any.whl'
 codex-latency-doctor --version
 codex-latency-doctor audit --hours 24
 ```
@@ -140,7 +140,7 @@ codex-latency-doctor apply --use-memories off
 
 用 `review THREAD_ID` 可以核查实际行为。`memory_reads.global_index_commands` 是本轮可识别的全局索引读取命令数，`compactions_with_early_index_read` 是恢复后前两条 Shell 命令内读取它的压缩次数。只在文字里提到路径、读取项目自己的同名文件均排除。索引字段不足时显示 `null`。
 
-在包含 `harness` 的源码或技能版本里，可以让 Codex 在聊天压缩或恢复时收到一条简短提示，直接执行交接中尚未完成的一步。已验收的截图沿用原结论，出现新复现、相关改动或用户要求时再打开。提交结果不明时先查回执。普通工具调用和新聊天启动不执行这个钩子。
+通过 `harness` 可以让 Codex 在聊天压缩或恢复时收到一条简短提示，直接执行交接中尚未完成的一步。已验收的截图沿用原结论，出现新复现、相关改动或用户要求时再打开。提交结果不明时先查回执。普通工具调用和新聊天启动不执行这个钩子。
 
 ```text
 $codex-latency-doctor:codex-latency-doctor 预览并安装恢复提示，检查本机登记情况。
@@ -153,9 +153,22 @@ CLI 可依次运行 `codex-latency-doctor harness install --dry-run`、`codex-la
 
 卸载用 `harness remove`。实际效果看下次恢复后的第一项工具调用是否推进待办。[设计依据与验收示例](skills/codex-latency-doctor/references/recovery.md)
 
+例如，同一构建的回归测试已通过，模拟器却在键盘交互验收时断开。保留已通过的结果，重连后只补验键盘交互。如果中途换了构建，再复核受改动影响的测试。
+
 复盘指定对话时，从对话链接复制 ID，运行 `codex-latency-doctor --json review THREAD_ID`。首次列出最近 5 个已结束轮次的耗时、压缩、命令、看图和显式睡眠次数。下次加 `--after CURSOR`，传入上次该对话返回的 `next_cursor`。有后续页时继续取，成功返回空页表示当前索引没有新增。若返回 `current_segment`，结果只覆盖当前续跑分段。换段导致旧游标失效时会明确报错。首次的 `older_turns_omitted` 表示还有更早轮次。看图次数本身不能证明重复查看了旧图。Windows 使用上文的 `& $doctorPython -m codex_latency_doctor` 加同样参数。
 
 排查两天内的频繁压缩时，把 `audit` 和 `tasks` 的窗口设为 `--hours 48`。分别看开轮前和执行中触发的请求、压缩接口的 HTTP 状态和配对耗时。同一次压缩可能记录多条 HTTP 响应，配对耗时也可能包含休眠。结合压缩前最后一个已完成步骤和压缩后的实际动作判断是否重做或漏掉验收。不同模型或任务的阈值可能不同，调参前先选同模型、同计量范围的长任务做对照。
+
+### 复盘指定自然周
+
+从 Codex 对话链接复制 ID，日期可以填目标周内的任意一天。例如，复盘 2026 年 11 月 23 日至 29 日时，先运行第一条命令。若返回 `has_more: true`，把这一页的 `next_cursor` 填入第二条的 `CURSOR`，继续取下一页。
+
+```sh
+codex-latency-doctor --json review THREAD_ID --week 2026-11-23
+codex-latency-doctor --json review THREAD_ID --week 2026-11-23 --after CURSOR
+```
+
+按运行命令的电脑所在时区，从周一零点算到下周一零点之前。第一页从当周最早结束的轮次开始，每行耗时和事件数覆盖该轮完整执行过程。统计活跃对话时，把已归档和下周又更新过的对话也纳入候选。`week.activity_evidence` 为 `turn` 或 `item` 即可将该对话计入一次，即使它到下周才结束。`null` 表示当前索引分段缺少当周活动证据。输出同时给出周边界和索引覆盖范围。Windows PowerShell 可在 `& $doctorPython -m codex_latency_doctor` 后面加相同参数。[游标和覆盖范围说明](skills/codex-latency-doctor/references/recovery.md#calendar-week-review)
 
 ### 对比优化前后
 

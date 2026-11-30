@@ -6,7 +6,7 @@ Diagnose long pauses in Codex with local evidence. Check context compaction, mod
 
 ## Install
 
-The recommended skill installation follows this repository's `main` branch. The standalone CLI commands below install the published v0.6.0 wheel.
+The recommended skill installation follows this repository's `main` branch. The standalone CLI commands below install the published v0.9.0 wheel.
 
 Requires Python 3.11+ on Windows 10/11, macOS, or Linux. Check `py -3 --version` in PowerShell or `python3 --version` on macOS and Linux. If Windows has no `py` launcher, check `python --version` and use `python` in the virtual environment setup below. If you have several versions, you can select one explicitly, for example `py -3.12` or `python3.12`. Open a fresh terminal after installing Python. [Python downloads](https://www.python.org/downloads/)
 
@@ -29,10 +29,10 @@ $codex-latency-doctor:codex-latency-doctor Investigate long pauses over the last
 
 **Migrating a previous installation.** `$skill-installer` copies a snapshot, even when its URL contains `main`. Run the two marketplace commands above and verify that the managed skill appears in a new chat. Then move the old `skills/codex-latency-doctor` folder outside the Codex `skills` directory as a backup. The default Codex home is `.codex` under your user home, unless `CODEX_HOME` points elsewhere. Update saved prompts that point directly at the old folder to use the full skill name above.
 
-**Fixed version.** For a deliberate pin or a client without plugin support, use the command below in Codex. This copy stays on v0.6.0 and appears as `$codex-latency-doctor`.
+**Fixed version.** For a deliberate pin or a client without plugin support, use the command below in Codex. This copy stays on v0.9.0 and appears as `$codex-latency-doctor`.
 
 ```text
-$skill-installer Install https://github.com/lilinping/codex-latency-doctor/tree/v0.6.0/skills/codex-latency-doctor
+$skill-installer Install https://github.com/lilinping/codex-latency-doctor/tree/v0.9.0/skills/codex-latency-doctor
 ```
 
 ### Install the CLI in Windows PowerShell
@@ -44,7 +44,7 @@ For Codex running inside WSL, follow the Linux steps inside that WSL distributio
 ```powershell
 py -3 -m venv .venv
 $doctorPython = '.\.venv\Scripts\python.exe'
-& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.6.0/codex_latency_doctor-0.6.0-py3-none-any.whl'
+& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.9.0/codex_latency_doctor-0.9.0-py3-none-any.whl'
 & $doctorPython -m codex_latency_doctor --version
 & $doctorPython -m codex_latency_doctor audit --hours 24
 ```
@@ -56,7 +56,7 @@ Calling the virtual environment's Python executable directly avoids activating t
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.6.0/codex_latency_doctor-0.6.0-py3-none-any.whl'
+python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.9.0/codex_latency_doctor-0.9.0-py3-none-any.whl'
 codex-latency-doctor --version
 codex-latency-doctor audit --hours 24
 ```
@@ -135,16 +135,29 @@ The optional config change controls automatic shared memory use for fresh chats 
 
 In `review THREAD_ID`, `memory_reads.global_index_commands` counts recognized shell reads of the shared index. `compactions_with_early_index_read` counts recoveries that access it within the next two shell executions. A null measurement indicates missing evidence. Ordinary mentions and project-local files named `MEMORY.md` are excluded.
 
-In a checkout or skill version with the `harness` command, run `codex-latency-doctor harness install --dry-run` to preview a native reminder. Use `harness install` to register it, `harness status` to inspect the registration and `harness remove` to withdraw it. When the host asks for trust, review the entry for `compact|resume` in the interface you use.
+Run `codex-latency-doctor harness install --dry-run` to preview a native reminder. Use `harness install` to register it, `harness status` to inspect the registration and `harness remove` to withdraw it. When the host asks for trust, review the entry for `compact|resume` in the interface you use.
 
 - **Codex desktop** — Open **Settings → Hooks**, select **User config** under **From Config**, then expand **SessionStart**. Choose **Trust** on the **Codex Latency Doctor recovery** row. If the list is empty, choose **Reload hooks**.
 - **Codex terminal** — Start `codex`. Choose **Review hooks** at the startup prompt or enter `/hooks` at the Codex input prompt. Select **SessionStart**, press Enter, then select **Codex Latency Doctor recovery**. Press `t` when the detail view shows `t trust`.
 
 The hook prints a fixed instruction on compact or resume. Check the next substantive action against the pending handoff to measure whether it helped. [Design and worked example](skills/codex-latency-doctor/references/recovery.md)
 
+If the regression tests passed on the current build and the simulator disconnected during a keyboard check, keep the test result. After reconnecting, rerun the keyboard check. If the build changes, recheck the results affected by that change.
+
 To review a specific chat, copy the ID from its link and run `codex-latency-doctor --json review THREAD_ID`. The first page shows up to five recent closed turns with recorded time and counts of commands, compactions, image views and explicit sleeps. To check whether a turn reopened an old image, inspect the actions around the image call. On subsequent reviews, pass that chat's last `next_cursor` as `--after CURSOR`. While `has_more` is true, fetch the next page with its cursor. A successful empty page means there are no new indexed completions. `current_segment` scopes the result to the active continuation segment. A change of segment invalidates its cursor.
 
 For a two-day burst of compaction, set `--hours 48` on both `audit` and `tasks`. Check pre-turn versus mid-turn requests, compact endpoint HTTP outcomes and paired elapsed times separately. A single compaction can produce several HTTP response log rows. A paired duration can include time spent asleep. Check the last completed step against the next meaningful action to detect lost progress. Compare similar long tasks with the same model and context scope before adjusting a threshold.
+
+### Review a calendar week
+
+Copy the chat ID from its Codex link. Use any date in the week you want. For November 23–29, 2026, run the first command. When `has_more` is true, replace `CURSOR` in the second command with the returned `next_cursor`.
+
+```sh
+codex-latency-doctor --json review THREAD_ID --week 2026-11-23
+codex-latency-doctor --json review THREAD_ID --week 2026-11-23 --after CURSOR
+```
+
+The interval starts at local Monday midnight and ends just before the next Monday. Pages start at the earliest indexed completion in the week. Each row covers the whole finished turn. When counting active chats, include archived chats and candidates updated after the week ended. Count a chat once when `week.activity_evidence` is `turn` or `item`, even if its turn finished the following week. A null value means the selected index segment supplied no dated evidence. The response includes the time boundaries and segment coverage. Windows PowerShell users can pass the same arguments to `& $doctorPython -m codex_latency_doctor`. [Cursor and coverage details](skills/codex-latency-doctor/references/recovery.md#calendar-week-review)
 
 ## Compare before and after a change
 

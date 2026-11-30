@@ -1,9 +1,12 @@
 import io
 import json
+import os
 import sqlite3
 import tempfile
+import time
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -32,6 +35,97 @@ class ReviewTests(unittest.TestCase):
 
     def review(self, after=None, limit=2, thread="private-chat"):
         return review_turns(self.home, thread, after, limit)
+
+    def week_page(self, date="2026-11-23", *args, thread="private-chat", expected_code=0):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = main(["--codex-home", str(self.home), "--json", "review", thread, "--week", date, *args])
+        self.assertEqual(code, expected_code)
+        return json.loads(output.getvalue())
+
+    def test_week_pages_all_completions_by_index_order_with_scoped_cursors(self):
+        start = int(datetime(2026, 11, 23).timestamp())
+        end = int(datetime(2026, 11, 30).timestamp())
+        # Enough later completions to displace the entire requested week from the recent sample.
+        times = [start - 1, start, start + 8, end - 1, *range(end, end + 6)]
+        for i, timestamp in enumerate(times):
+            self.turn("private-chat", str(i), i * 2, i * 2 + 1)
+            self.db.execute("UPDATE thread_turns SET completed_at=? WHERE turn_id=?", (timestamp, str(i)))
+        self.db.commit()
+        first = self.week_page("2026-11-29", "--limit", "2")
+        self.assertEqual([t["completed_at"] for t in first["turns"]], times[1:3])
+        self.assertTrue(first["has_more"])
+        self.assertFalse(first["older_turns_omitted"])
+        self.assertEqual(first["week"]["activity_evidence"], "turn")
+        self.assertEqual(datetime.fromisoformat(first["week"]["start"]).timestamp(), start)
+        self.assertEqual(datetime.fromisoformat(first["week"]["end_exclusive"]).timestamp(), end)
+        cursor = first["next_cursor"]
+        last = self.week_page("2026-11-23", "--after", cursor)
+        self.assertEqual([t["completed_at"] for t in last["turns"]], [end - 1])
+        self.assertFalse(last["has_more"])
+        empty = self.week_page("2026-11-23", "--after", last["next_cursor"])
+        self.assertEqual((empty["turns"], empty["next_cursor"], empty["week"]["activity_evidence"]),
+                         ([], last["next_cursor"], "turn"))
+        self.assertEqual(self.review(cursor)["status"], "invalid_cursor")
+        for date, wrong in (("2026-11-30", cursor), ("2026-11-23", self.review()["next_cursor"])):
+            self.assertEqual(self.week_page(date, "--after", wrong, expected_code=1)["status"], "invalid_cursor")
+
+    def test_week_recognizes_dated_activity_even_when_no_turn_finishes(self):
+        start = int(datetime(2026, 11, 23).timestamp())
+        end = int(datetime(2026, 11, 30).timestamp())
+        self.turn("private-chat", "open", 1, None)
+        self.turn("other-chat", "other", 1, None)
+        # A later sidebar timestamp alone cannot confirm activity, even on older schemas.
+        state = sqlite3.connect(self.home / "state_5.sqlite")
+        self.addCleanup(state.close)
+        with state:
+            state.execute("CREATE TABLE threads(id TEXT, updated_at INTEGER)")
+            state.execute("INSERT INTO threads VALUES ('private-chat', ?)", (start + 1,))
+        initial = self.week_page()
+        self.assertEqual((initial["turns"], initial["week"]["activity_evidence"]), ([], None))
+        self.db.execute("ALTER TABLE thread_turns ADD COLUMN started_at INTEGER")
+        self.db.execute("ALTER TABLE thread_items ADD COLUMN created_at_ms INTEGER")
+        self.db.execute("ALTER TABLE thread_items ADD COLUMN completed_at_ms INTEGER")
+        self.db.execute("UPDATE thread_turns SET started_at=?", (start - 10,))
+        self.db.executemany("INSERT INTO thread_items VALUES (?, ?, 'commandExecution', ?, ?)", (
+            ("other-chat", "other", start * 1000, None),
+            ("private-chat", "open", start * 1000 - 1, end * 1000),
+        ))
+        self.db.commit()
+        self.assertIsNone(self.week_page()["week"]["activity_evidence"])
+        self.db.execute("UPDATE thread_items SET completed_at_ms=? WHERE thread_id='private-chat'", (end * 1000 - 1,))
+        self.db.commit()
+        during = self.week_page("2026-11-29", "--after", initial["next_cursor"])
+        self.assertEqual((during["turns"], during["week"]["activity_evidence"]), ([], "item"))
+        self.db.execute("INSERT INTO thread_items VALUES ('items-only','pending','imageView',?,NULL)", (start * 1000,))
+        self.db.commit()
+        self.assertEqual(self.week_page(thread="items-only")["week"]["activity_evidence"], "item")
+        self.assertEqual(self.review(thread="items-only")["status"], "not_indexed")
+        self.db.execute("UPDATE thread_turns SET started_at=?, completed_at=?, rollout_end_ordinal=9 "
+                        "WHERE thread_id='private-chat'", (start, end))
+        self.db.commit()
+        crossing = self.week_page()
+        self.assertEqual((crossing["turns"], crossing["week"]["activity_evidence"]), ([], "turn"))
+        self.assertEqual(self.week_page("2026-11-30")["turns"][0]["completed_at"], end)
+
+    def test_week_rejects_invalid_dates(self):
+        for value in ("2026-02-30", "20261123", "9999-12-31"):
+            with self.subTest(value=value), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                main(["review", "chat", "--week", value])
+            self.assertEqual(error.exception.code, 2)
+
+    @unittest.skipUnless(hasattr(time, "tzset"), "setting the process timezone requires tzset")
+    def test_week_uses_each_local_midnight_across_clock_changes(self):
+        self.turn("private-chat", "open", 1, None)
+        try:
+            with patch.dict(os.environ, TZ="EST5EDT,M3.2.0/2,M11.1.0/2"):
+                time.tzset()
+                for date, hours in (("2026-03-08", 167), ("2026-11-01", 169)):
+                    week = self.week_page(date)["week"]
+                    start, end = (datetime.fromisoformat(week[k]) for k in ("start", "end_exclusive"))
+                    self.assertEqual((start.hour, end.hour, (end - start).total_seconds()), (0, 0, hours * 3600))
+        finally:
+            time.tzset()
 
     def test_cli_returns_recent_metadata_only_and_marks_missing_measurements(self):
         for i in range(3):

@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from . import __version__
@@ -25,6 +26,19 @@ def _bounded(minimum: int, maximum: int):
             raise argparse.ArgumentTypeError(f"Expected an integer from {minimum} to {maximum}.")
         return number
     return parse
+
+
+def _local_week(value: str) -> tuple[datetime, datetime]:
+    try:
+        day = date.fromisoformat(value)
+        if day.isoformat() != value:
+            raise ValueError
+        monday = day - timedelta(days=day.weekday())
+        following = monday + timedelta(days=7)
+        # Resolve each midnight separately so a daylight-saving change is respected.
+        return datetime.combine(monday, time.min).astimezone(), datetime.combine(following, time.min).astimezone()
+    except (ValueError, OSError, OverflowError):
+        raise argparse.ArgumentTypeError("Expected a local calendar date in YYYY-MM-DD format with a representable week.") from None
 
 
 def _arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -51,6 +65,8 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
 
     review = commands.add_parser("review", help="Review recent or newly finished turns of one chat using local metadata.")
     review.add_argument("thread_id", metavar="THREAD_ID", help="ID from the local Codex chat link.")
+    review.add_argument("--week", type=_local_week, metavar="YYYY-MM-DD",
+                        help="Page completions for the local Monday–Sunday week containing this date, oldest first.")
     review.add_argument("--after", metavar="CURSOR", help="Continue after the last reviewed completion in this chat.")
     review.add_argument("--limit", type=_bounded(1, 25), default=5, help="Maximum turns per page (default: 5).")
 
@@ -176,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
                 if result["status"] != "ok":
                     exit_code = 1
             case "review":
-                result = review_turns(codex_home, args.thread_id, args.after, args.limit)
+                result = review_turns(codex_home, args.thread_id, args.after, args.limit, week=args.week)
                 if result["status"] != "ok":
                     exit_code = 1
             case "related":

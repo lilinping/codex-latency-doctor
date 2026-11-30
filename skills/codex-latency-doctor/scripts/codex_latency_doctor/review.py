@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
 from .diagnostics import _open_readonly
@@ -173,7 +174,24 @@ def _cursor(thread_id: str, row: sqlite3.Row | None) -> str:
     return f"{position}.{tag}"
 
 
-def review_turns(codex_home: Path, thread_id: str, after: str | None, limit: int) -> dict:
+def _dated_activity(db: sqlite3.Connection, projection: str, start: int, end: int,
+                    turn_columns: set[str], item_columns: set[str]) -> str | None:
+    # A week with no pageable completions can still contain an open turn or a tool event.
+    for table, columns, timestamps, scale, evidence in (
+        ("thread_turns", turn_columns, ("started_at", "completed_at"), 1, "turn"),
+        ("thread_items", item_columns, ("created_at_ms", "started_at_ms", "completed_at_ms"), 1000, "item"),
+    ):
+        matches = [f"({name} >= :start AND {name} < :end)" for name in timestamps if name in columns]
+        if matches and db.execute(
+            f"SELECT 1 FROM {table} WHERE thread_id=:thread AND ({' OR '.join(matches)}) LIMIT 1",
+            {"thread": projection, "start": start * scale, "end": end * scale},
+        ).fetchone():
+            return evidence
+    return None
+
+
+def review_turns(codex_home: Path, thread_id: str, after: str | None, limit: int,
+                 *, week: tuple[datetime, datetime] | None = None) -> dict:
     database = codex_home / "thread_history_1.sqlite"
     if not database.is_file():
         return {"status": "missing"}
@@ -194,11 +212,22 @@ def review_turns(codex_home: Path, thread_id: str, after: str | None, limit: int
             if not required <= turn_columns or not {"thread_id", "turn_id", "item_type"} <= item_columns:
                 return {"status": "unsupported_schema"}
             if not db.execute("SELECT 1 FROM thread_turns WHERE thread_id=? LIMIT 1", (projection,)).fetchone():
-                return {"status": "not_indexed", "coverage": coverage}
+                if week is None or not db.execute(
+                    "SELECT 1 FROM thread_items WHERE thread_id=? LIMIT 1", (projection,),
+                ).fetchone():
+                    return {"status": "not_indexed", "coverage": coverage}
 
+            completed = "thread_id=? AND completed_at IS NOT NULL AND rollout_end_ordinal IS NOT NULL"
             params = [projection]
+            if week is not None:
+                start, end = (int(bound.timestamp()) for bound in week)
+                completed += " AND completed_at >= ? AND completed_at < ?"
+                params.extend([start, end])
+                scope += f"\0week\0{start}\0{end}"
+            recent = week is None and after is None
+            order = "DESC" if recent else "ASC"
             boundary = ""
-            order = "DESC" if after is None else "ASC"
+            anchor = None
             if after is not None and after != _cursor(scope, None):
                 position = after.split(".")[0]
                 if position == "start" or int(position) > 2**63 - 1:
@@ -206,8 +235,7 @@ def review_turns(codex_home: Path, thread_id: str, after: str | None, limit: int
                 ordinal = int(position)
                 anchor = db.execute(
                     "SELECT turn_id, rollout_ordinal, rollout_end_ordinal FROM thread_turns "
-                    "WHERE thread_id=? AND rollout_ordinal=? AND completed_at IS NOT NULL "
-                    "AND rollout_end_ordinal IS NOT NULL", (projection, ordinal),
+                    f"WHERE {completed} AND rollout_ordinal=?", (*params, ordinal),
                 ).fetchone()
                 if anchor is None or _cursor(scope, anchor) != after:
                     return {"status": "invalid_cursor", "coverage": coverage}
@@ -216,13 +244,13 @@ def review_turns(codex_home: Path, thread_id: str, after: str | None, limit: int
 
             rows = db.execute(
                 "SELECT turn_id, rollout_ordinal, rollout_end_ordinal, status, completed_at, duration_ms "
-                "FROM thread_turns WHERE thread_id=? AND completed_at IS NOT NULL AND rollout_end_ordinal IS NOT NULL "
-                f"{boundary} ORDER BY rollout_end_ordinal {order}, rollout_ordinal {order} LIMIT ?",
+                f"FROM thread_turns WHERE {completed} {boundary} "
+                f"ORDER BY rollout_end_ordinal {order}, rollout_ordinal {order} LIMIT ?",
                 (*params, limit + 1),
             ).fetchall()
             extra = len(rows) > limit
             page = rows[:limit]
-            if after is None:
+            if recent:
                 page.reverse()
             turns = []
             for row in page:
@@ -240,10 +268,17 @@ def review_turns(codex_home: Path, thread_id: str, after: str | None, limit: int
                         ("image_views", "imageView"), ("sleep_calls", "sleep"),
                     )} if counts else None,
                 })
-            return {
+            result = {
                 "status": "ok", "coverage": coverage, "turns": turns,
                 "next_cursor": _cursor(scope, page[-1]) if page else after or _cursor(scope, None),
-                "older_turns_omitted": after is None and extra, "has_more": after is not None and extra,
+                "older_turns_omitted": recent and extra, "has_more": not recent and extra,
             }
+            if week is not None:
+                evidence = "turn" if page or anchor is not None else _dated_activity(
+                    db, projection, start, end, turn_columns, item_columns,
+                )
+                result["week"] = {"start": week[0].isoformat(), "end_exclusive": week[1].isoformat(),
+                                  "activity_evidence": evidence}
+            return result
     except sqlite3.Error:
         return {"status": "unavailable"}

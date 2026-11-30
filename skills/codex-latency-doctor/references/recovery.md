@@ -2,6 +2,8 @@
 
 Use the handoff already present in the chat. For example, “The card route passed on build A. The current request concerns the course page. The next action is its pending keyboard check.” An old card screenshot supplies evidence for the card route. A new report about that route can reopen it. If a publish was interrupted after submission, check the receipt before deciding whether to retry.
 
+For example, if the regression suite passed on the current build and the simulator disconnected during the keyboard check, record both results. When the simulator reconnects, run the keyboard check. A code or build change can also reopen any regression checks it affects.
+
 ## Enable the native reminder
 
 Run these commands with the installed skill launcher (`python3 -B "<skill-dir>/scripts/doctor.py"` on macOS or Linux, `py -3 -B "<skill-dir>/scripts/doctor.py"` on Windows) or the installed CLI.
@@ -50,6 +52,17 @@ The query reads only local index metadata. When the state index points a sidebar
 `not_indexed`, `missing` and `unsupported_schema` indicate unavailable coverage. `invalid_cursor` means the chat and its previous position could not be matched. Report the gap before taking a fresh sample. A new baseline can omit intervening completions. The tool keeps no cursor file and reads no transcript or project media.
 
 Under `memory_reads`, `global_index_commands` counts recorded shell executions with a recognized read or search of the selected Codex home's `memories/MEMORY.md`. Several matching actions in one execution count once. `compactions_with_early_index_read` counts recoveries with a match in the next two recorded shell executions, ending at the next compaction or the end of the turn. It counts each recovery once. The tool examines indexed action arguments in the selected turns and returns counts. A project-local namesake, text that mentions the path, arbitrary scripts and automatic prompt injection fall outside this measurement. Missing action metadata yields `null`. Missing or tied ordering can make the recovery count unavailable. Check whether a read answered a missing question before calling it wasted work.
+
+### Calendar-week review
+
+```sh
+codex-latency-doctor --json review THREAD_ID --week 2026-11-23
+codex-latency-doctor --json review THREAD_ID --week 2026-11-23 --after CURSOR
+```
+
+Any date in the desired week selects the interval from local Monday midnight up to the next Monday midnight. The report gives both boundaries with their UTC offsets. The first page starts at the earliest indexed completion in that interval. Pass its `next_cursor` while `has_more` is true. A weekly cursor belongs to the chat, segment and time window that produced it. Keep the regular incremental cursor separately.
+
+Include archived chats and chats updated after the week ended when finding candidates. A chat updated in the sidebar on Friday may have no dated activity that week. A chat updated the following Monday can still have a Sunday turn. Count a chat once when `week.activity_evidence` is `turn` or `item`. An in-week turn start or timestamped item can establish activity even if the turn is still open or finished the following week. A null value means the available timestamps in this segment supply no evidence for that week. Durations and event counts describe each returned turn over its full lifetime.
 
 ## Design sources
 
