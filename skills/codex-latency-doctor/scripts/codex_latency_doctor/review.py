@@ -254,6 +254,12 @@ def review_turns(codex_home: Path, thread_id: str, after: str | None, limit: int
                 page.reverse()
             turns = []
             for row in page:
+                # SQLite integer columns may contain arbitrary text or blobs. Never echo
+                # those values in a timestamp or in the position prefix of a cursor.
+                if any(type(row[key]) is not int or row[key] < 0
+                       for key in ("rollout_ordinal", "rollout_end_ordinal", "completed_at")):
+                    return {"status": "invalid_index"}
+                duration = row["duration_ms"]
                 counts = dict(db.execute(
                     "SELECT item_type, count(*) FROM thread_items WHERE thread_id=? AND turn_id=? GROUP BY item_type",
                     (projection, row["turn_id"]),
@@ -261,7 +267,7 @@ def review_turns(codex_home: Path, thread_id: str, after: str | None, limit: int
                 turns.append({
                     "completed_at": row["completed_at"],
                     "status": row["status"] if row["status"] in ("completed", "failed", "interrupted") else "unknown",
-                    "duration_ms": row["duration_ms"],
+                    "duration_ms": duration if type(duration) is int and duration >= 0 else None,
                     "memory_reads": _memory_reads(db, projection, row["turn_id"], item_columns, counts, codex_home),
                     "events": {name: counts.get(kind, 0) for name, kind in (
                         ("compactions", "contextCompaction"), ("commands", "commandExecution"),

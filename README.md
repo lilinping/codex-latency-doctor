@@ -295,6 +295,8 @@ Pass the same `--codex-home` before `backups` if you used it for `apply`. The re
 
 ## Data and scope
 
+**Sharing a diagnosis?** Report the command name, version, sample count and rounded timings. Keep raw JSON, exact timestamps, cursors, chat links, paths and screenshots local. In this checkout, `review` returns `invalid_index` instead of a page if a required position or completion time is malformed. An invalid duration is `null`, not zero. Keep the last good cursor; do not delete your history.
+
 - `audit` and `tasks` make bounded reads of recognized runtime logs. `tasks` uses chat IDs and source metadata from local state to group evidence. Reports omit raw logs, chat IDs and titles, credentials, config URLs, and project paths. Review workload details before sharing. Local config backups may contain secrets.
 - Check missing trust paths before cleanup. An external volume may be unavailable. Project, plugin, agent, and history cleanup stays under the operator's control.
 

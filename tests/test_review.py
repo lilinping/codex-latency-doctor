@@ -43,6 +43,29 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(code, expected_code)
         return json.loads(output.getvalue())
 
+    def test_review_rejects_malformed_positions_and_times_without_echoing_them(self):
+        self.turn("private-chat", "turn", 1, 2)
+        args = ["--codex-home", str(self.home), "--json", "review", "private-chat"]
+        for field, original in (("rollout_ordinal", 1), ("rollout_end_ordinal", 2), ("completed_at", 100)):
+            for value in ("private-text", b"private-bytes", -1):
+                with self.subTest(field=field, value=value), redirect_stdout(io.StringIO()) as out:
+                    self.db.execute(f"UPDATE thread_turns SET {field}=?", (value,))
+                    self.db.commit()
+                    self.assertEqual(main(args), 1)
+                    self.assertEqual(json.loads(out.getvalue()), {"status": "invalid_index"})
+                    self.db.execute(f"UPDATE thread_turns SET {field}=?", (original,))
+                    self.db.commit()
+
+    def test_review_keeps_the_turn_but_hides_invalid_optional_duration(self):
+        self.turn("private-chat", "turn", 1, 2)
+        for value in ("private-text", b"private-bytes", -1, None, 0, 250):
+            with self.subTest(value=value):
+                self.db.execute("UPDATE thread_turns SET duration_ms=?", (value,))
+                self.db.commit()
+                report = self.review()
+                self.assertEqual(report["turns"][0]["duration_ms"], value if value in (0, 250) else None)
+                self.assertNotIn("private-", json.dumps(report))
+
     def test_week_pages_all_completions_by_index_order_with_scoped_cursors(self):
         start = int(datetime(2026, 11, 23).timestamp())
         end = int(datetime(2026, 11, 30).timestamp())
