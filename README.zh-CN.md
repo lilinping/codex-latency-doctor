@@ -140,6 +140,8 @@ codex-latency-doctor apply --use-memories off
 
 用 `review THREAD_ID` 可以核查实际行为。`memory_reads.global_index_commands` 是本轮可识别的全局索引读取命令数，`compactions_with_early_index_read` 是恢复后前两条 Shell 命令内读取它的压缩次数。只在文字里提到路径、读取项目自己的同名文件均排除。索引字段不足时显示 `null`。
 
+**主分支技能**的 `adjacent_single_read_repeats` 统计同一工作目录内连续出现的相同单项读取动作。连续三条这样的 Shell 命令记为两次重复；遇到不同命令或上下文压缩就重新计数。证据不足时为 `null`。相同操作不代表输出相同，先确认两次读取之间有没有变化，再决定能否省略。
+
 通过 `harness` 可以让 Codex 在聊天压缩或恢复时收到一条简短提示，直接执行交接中尚未完成的一步。已验收的截图沿用原结论，出现新复现、相关改动或用户要求时再打开。提交结果不明时先查回执。普通工具调用和新聊天启动不执行这个钩子。
 
 ```text

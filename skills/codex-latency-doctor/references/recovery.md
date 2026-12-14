@@ -53,6 +53,8 @@ The query reads only local index metadata. When the state index points a sidebar
 
 Under `memory_reads`, `global_index_commands` counts recorded shell executions with a recognized read or search of the selected Codex home's `memories/MEMORY.md`. Several matching actions in one execution count once. `compactions_with_early_index_read` counts recoveries with a match in the next two recorded shell executions, ending at the next compaction or the end of the turn. It counts each recovery once. The tool examines indexed action arguments in the selected turns and returns counts. A project-local namesake, text that mentions the path, arbitrary scripts and automatic prompt injection fall outside this measurement. Missing action metadata yields `null`. Missing or tied ordering can make the recovery count unavailable. Check whether a read answered a missing question before calling it wasted work.
 
+`adjacent_single_read_repeats` compares consecutive indexed shell executions within one turn, resetting at compaction. Both must have the same recorded working directory and exactly one identical read action, including its command text and path. Three matching executions contribute two repeats. Other item types are not part of this sequence; edits or other tools may have intervened. Ambiguous order or missing read metadata yields `null`. No outputs are compared. This is not a count of model requests, proof of wasted work or a recommendation to skip a verification read.
+
 ### Calendar-week review
 
 ```sh

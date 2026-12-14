@@ -109,9 +109,10 @@ def _search_reads_index(action: dict, cwd: str | None, codex_home: Path) -> bool
     return any(_is_global_index(path, cwd, codex_home) for path in files)
 
 
-def _memory_reads(db: sqlite3.Connection, thread: str, turn: str, columns: set[str], counts: dict, codex_home: Path) -> dict | None:
+def _read_evidence(db: sqlite3.Connection, thread: str, turn: str, columns: set[str], counts: dict, codex_home: Path) -> dict:
+    missing = {"memory_reads": None, "adjacent_single_read_repeats": None}
     if not counts or not {"item_json", "rollout_ordinal"} <= columns:
-        return None
+        return missing
     rows = db.execute(
         "SELECT item_type, rollout_ordinal, CASE WHEN item_type='commandExecution' AND json_valid(item_json) "
         "THEN json_extract(item_json, '$.commandActions', '$.cwd') END FROM thread_items "
@@ -120,17 +121,31 @@ def _memory_reads(db: sqlite3.Connection, thread: str, turn: str, columns: set[s
     )
     commands = early = remaining = 0
     ordered = True
-    previous = None
+    previous = last_read = None
+    repeats = 0
+    comparable = True
     for kind, ordinal, payload in rows:
-        if ordinal is None or ordinal == previous:
+        if type(ordinal) is not int or ordinal < 0 or ordinal == previous:
             ordered = False
         previous = ordinal
         if kind == "contextCompaction":
             remaining = 2
+            last_read = None
             continue
         actions, cwd = json.loads(payload) if payload else (None, None)
         if not isinstance(actions, list) or not all(isinstance(a, dict) for a in actions):
-            return None
+            return missing
+        # Compare indexed actions only, never file contents or command output.
+        if len(actions) == 1 and actions[0].get("type") == "read":
+            action = actions[0]
+            if not all(isinstance(v, str) and v.strip() for v in (cwd, action.get("path"), action.get("command"))):
+                comparable = False
+            current = (cwd, action)
+            if comparable and current == last_read:
+                repeats += 1
+            last_read = current
+        else:
+            last_read = None
         seen = any(
             a.get("type") == "read" and _is_global_index(a.get("path"), cwd, codex_home)
             or a.get("type") == "search" and _search_reads_index(a, cwd, codex_home)
@@ -144,7 +159,10 @@ def _memory_reads(db: sqlite3.Connection, thread: str, turn: str, columns: set[s
                 remaining = 0
             else:
                 remaining -= 1
-    return {"global_index_commands": commands, "compactions_with_early_index_read": early if ordered else None}
+    return {
+        "memory_reads": {"global_index_commands": commands, "compactions_with_early_index_read": early if ordered else None},
+        "adjacent_single_read_repeats": repeats if ordered and comparable else None,
+    }
 
 
 def _projection_id(codex_home: Path, thread_id: str) -> str:
@@ -268,7 +286,7 @@ def review_turns(codex_home: Path, thread_id: str, after: str | None, limit: int
                     "completed_at": row["completed_at"],
                     "status": row["status"] if row["status"] in ("completed", "failed", "interrupted") else "unknown",
                     "duration_ms": duration if type(duration) is int and duration >= 0 else None,
-                    "memory_reads": _memory_reads(db, projection, row["turn_id"], item_columns, counts, codex_home),
+                    **_read_evidence(db, projection, row["turn_id"], item_columns, counts, codex_home),
                     "events": {name: counts.get(kind, 0) for name, kind in (
                         ("compactions", "contextCompaction"), ("commands", "commandExecution"),
                         ("image_views", "imageView"), ("sleep_calls", "sleep"),

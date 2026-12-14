@@ -173,6 +173,51 @@ class ReviewTests(unittest.TestCase):
         unchanged = self.review(cursor)
         self.assertEqual((unchanged["turns"], unchanged["next_cursor"]), ([], cursor))
 
+    def test_adjacent_single_reads_match_exact_action_and_directory_without_echo(self):
+        self.turn("private-chat", "turn", 1, 50)
+        self.db.execute("ALTER TABLE thread_items ADD COLUMN item_json TEXT")
+        self.db.execute("ALTER TABLE thread_items ADD COLUMN rollout_ordinal INTEGER")
+        read = {"type": "read", "path": "private-file", "command": "head private-file"}
+        first = ([read], "private-dir")
+        sequence = [first, first, first, ([dict(read, command="tail private-file")], "private-dir"),
+                    first, ([read], "private-other"), first, ([read, read], "private-dir"), first,
+                    None, first, ([], "private-dir"), first,
+                    ([dict(read, path="private-other-file")], "private-dir"), first]
+        for ordinal, entry in reversed(list(enumerate(sequence))):
+            kind = "commandExecution" if entry else "contextCompaction"
+            payload = json.dumps({"commandActions": entry[0], "cwd": entry[1],
+                                  "aggregatedOutput": f"private-output-{ordinal}"}) if entry else None
+            self.db.execute("INSERT INTO thread_items VALUES ('private-chat','turn',?,?,?)",
+                            (kind, payload, ordinal))
+        self.db.execute("INSERT INTO thread_items VALUES ('other','turn','commandExecution','invalid',1)")
+        self.db.commit()
+        report = self.review()
+        self.assertEqual(report["turns"][0]["adjacent_single_read_repeats"], 2)
+        self.assertNotIn("private-", json.dumps(report))
+        self.db.execute("DELETE FROM thread_items WHERE rollout_ordinal < 2")
+        self.db.commit()
+        self.assertEqual(self.review()["turns"][0]["adjacent_single_read_repeats"], 0)
+
+    def test_adjacent_reads_need_metadata_and_unambiguous_order(self):
+        self.turn("private-chat", "turn", 1, 50)
+        self.assertIsNone(self.review()["turns"][0]["adjacent_single_read_repeats"])
+        self.db.execute("ALTER TABLE thread_items ADD COLUMN item_json TEXT")
+        self.db.execute("ALTER TABLE thread_items ADD COLUMN rollout_ordinal INTEGER")
+        read = {"type": "read", "path": "file", "command": "head file"}
+        for order, cwd, action in [(1, "dir", read), (None, "dir", read), ("bad", "dir", read),
+                                   (2, None, read), (2, "dir", dict(read, command="")),
+                                   (2, "dir", dict(read, path=None))]:
+            with self.subTest(order=order, cwd=cwd, action=action):
+                self.db.execute("DELETE FROM thread_items")
+                for number in (1, order):
+                    payload = json.dumps({"commandActions": [action], "cwd": cwd})
+                    self.db.execute("INSERT INTO thread_items VALUES ('private-chat','turn','commandExecution',?,?)",
+                                    (payload, number))
+                self.db.commit()
+                turn = self.review()["turns"][0]
+                self.assertIsNone(turn["adjacent_single_read_repeats"])
+                self.assertEqual(turn["memory_reads"]["global_index_commands"], 0)
+
     def test_index_reads_and_first_two_commands_after_each_compaction(self):
         self.db.execute("ALTER TABLE thread_items ADD COLUMN item_json TEXT")
         self.db.execute("ALTER TABLE thread_items ADD COLUMN rollout_ordinal INTEGER")

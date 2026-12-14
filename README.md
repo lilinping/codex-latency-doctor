@@ -135,6 +135,8 @@ The optional config change controls automatic shared memory use for fresh chats 
 
 In `review THREAD_ID`, `memory_reads.global_index_commands` counts recognized shell reads of the shared index. `compactions_with_early_index_read` counts recoveries that access it within the next two shell executions. A null measurement indicates missing evidence. Ordinary mentions and project-local files named `MEMORY.md` are excluded.
 
+In the **main branch skill**, `adjacent_single_read_repeats` flags successive shell commands with one identical indexed read action in the same working directory. Three in a row count as two repeats. A different command or a compaction breaks the run. Missing evidence gives `null`. Check for changes between reads before skipping one: the count says nothing about whether the output was identical or work was wasted.
+
 Run `codex-latency-doctor harness install --dry-run` to preview a native reminder. Use `harness install` to register it, `harness status` to inspect the registration and `harness remove` to withdraw it. When the host asks for trust, review the entry for `compact|resume` in the interface you use.
 
 - **Codex desktop** — Open **Settings → Hooks**, select **User config** under **From Config**, then expand **SessionStart**. Choose **Trust** on the **Codex Latency Doctor recovery** row. If the list is empty, choose **Reload hooks**.
