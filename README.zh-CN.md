@@ -155,7 +155,15 @@ CLI 可依次运行 `codex-latency-doctor harness install --dry-run`、`codex-la
 
 例如，同一构建的回归测试已通过，模拟器却在键盘交互验收时断开。保留已通过的结果，重连后只补验键盘交互。如果中途换了构建，再复核受改动影响的测试。
 
-复盘指定对话时，从对话链接复制 ID，运行 `codex-latency-doctor --json review THREAD_ID`。首次列出最近 5 个已结束轮次的耗时、压缩、命令、看图和显式睡眠次数。下次加 `--after CURSOR`，传入上次该对话返回的 `next_cursor`。有后续页时继续取，成功返回空页表示当前索引没有新增。若返回 `current_segment`，结果只覆盖当前续跑分段。换段导致旧游标失效时会明确报错。首次的 `older_turns_omitted` 表示还有更早轮次。看图次数本身不能证明重复查看了旧图。Windows 使用上文的 `& $doctorPython -m codex_latency_doctor` 加同样参数。
+### 只查一条慢对话
+
+运行 `codex-latency-doctor --json review THREAD_ID`，把 `THREAD_ID` 换成 `codex://threads/` 后面的 ID。粘贴整条链接可能返回 `not_indexed`。PowerShell 使用上文的 `& $doctorPython -m codex_latency_doctor` 加同样参数。
+
+**没看到卡顿的那一轮？** 首次最多显示最近 5 个已结束轮次。只要 `older_turns_omitted` 为真，即使 `has_more` 为假，也还有更早的轮次。要看倒数第 6 轮，运行 `codex-latency-doctor --json review THREAD_ID --limit 6`，不要加 `--after`。最多取 25 轮，更早的轮次按下方说明查它结束时所在的自然周。
+
+`--after CURSOR` 只查后来结束的轮次。传入该对话上次返回的 `next_cursor`，若 `has_more` 为真就继续取。成功返回空页表示当前索引没有新增。`current_segment` 只覆盖当前续跑分段，换段后原游标失效。
+
+记录的耗时属于整轮。命令、压缩、看图和显式睡眠的次数不能说明各项耗时，也不能证明提速。判断是否重复看旧图，要核对看图前后的操作。
 
 排查两天内的频繁压缩时，把 `audit` 和 `tasks` 的窗口设为 `--hours 48`。分别看开轮前和执行中触发的请求、压缩接口的 HTTP 状态和配对耗时。同一次压缩可能记录多条 HTTP 响应，配对耗时也可能包含休眠。结合压缩前最后一个已完成步骤和压缩后的实际动作判断是否重做或漏掉验收。不同模型或任务的阈值可能不同，调参前先选同模型、同计量范围的长任务做对照。
 

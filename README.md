@@ -144,7 +144,15 @@ The hook prints a fixed instruction on compact or resume. Check the next substan
 
 If the regression tests passed on the current build and the simulator disconnected during a keyboard check, keep the test result. After reconnecting, rerun the keyboard check. If the build changes, recheck the results affected by that change.
 
-To review a specific chat, copy the ID from its link and run `codex-latency-doctor --json review THREAD_ID`. The first page shows up to five recent closed turns with recorded time and counts of commands, compactions, image views and explicit sleeps. To check whether a turn reopened an old image, inspect the actions around the image call. On subsequent reviews, pass that chat's last `next_cursor` as `--after CURSOR`. While `has_more` is true, fetch the next page with its cursor. A successful empty page means there are no new indexed completions. `current_segment` scopes the result to the active continuation segment. A change of segment invalidates its cursor.
+### Review one slow chat
+
+Run `codex-latency-doctor --json review THREAD_ID` with just the ID after `codex://threads/`. Pasting the whole link can return `not_indexed`. In PowerShell, use `& $doctorPython -m codex_latency_doctor` with the same arguments.
+
+**Missing the slow turn?** The first page shows up to five recent closed turns. If `older_turns_omitted` is true, older turns exist even when `has_more` is false. To include the sixth most recent turn, run `codex-latency-doctor --json review THREAD_ID --limit 6` without `--after` (maximum 25). For older turns, select the week they finished (below).
+
+Use `--after CURSOR` only for newer completions. Pass this chat's last `next_cursor` and continue while `has_more` is true. A successful empty page means no new indexed completions. With `current_segment`, only the active segment is covered. A segment change invalidates its cursor.
+
+The recorded duration covers the whole turn. Counts of commands, compactions, image views and explicit sleeps do not show how long each took or prove a speedup. Check nearby actions before calling an image view a repeat.
 
 For a two-day burst of compaction, set `--hours 48` on both `audit` and `tasks`. Check pre-turn versus mid-turn requests, compact endpoint HTTP outcomes and paired elapsed times separately. A single compaction can produce several HTTP response log rows. A paired duration can include time spent asleep. Check the last completed step against the next meaningful action to detect lost progress. Compare similar long tasks with the same model and context scope before adjusting a threshold.
 
