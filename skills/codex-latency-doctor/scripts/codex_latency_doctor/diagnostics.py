@@ -14,6 +14,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from statistics import median
 
+from . import EVIDENCE_REVISION, __version__
+from .incidents import (
+    COMPACT_REQUEST, CONNECT, DISCONNECTED, FALLBACK, HTTP_FAILURE, HTTP_OK, RETRY_REASONS,
+    STREAM_INTERRUPTION, Tracker, classify, turn_id,
+)
+
 
 ROW_LIMIT = 50_000
 BODY_LIMIT = 16_384
@@ -27,6 +33,7 @@ TURN_TARGET = "codex_core::session::turn"
 COMPACTION_START_TARGET = "codex_core::session::world_state"
 COMPACTION_END_TARGET = "codex_core::history_item_count"
 RETRY_TARGET = "codex_core::responses_retry"
+CLIENT_TARGET = "codex_core::client"
 HTTP_TARGET = "codex_http_client::client"
 TOOL_TARGET = "codex_core::tools::parallel"
 STREAM_TRANSPORTS = {
@@ -36,7 +43,7 @@ STREAM_TRANSPORTS = {
 }
 BODY_TARGETS = {
     TURN_TARGET, COMPACTION_START_TARGET, COMPACTION_END_TARGET, RETRY_TARGET,
-    HTTP_TARGET, TOOL_TARGET, "feedback_tags", *STREAM_TRANSPORTS,
+    HTTP_TARGET, CLIENT_TARGET, TOOL_TARGET, "feedback_tags", *STREAM_TRANSPORTS,
 }
 TASK_TARGETS = {TURN_TARGET, "feedback_tags"}
 TASK_CLASSIFICATIONS = ("interactive", "background", "unknown")
@@ -48,23 +55,10 @@ CONTEXT_SCOPE = re.compile(r"\bauto_compact_limit_scope=([A-Za-z][A-Za-z0-9_]{0,
 TURN_MODEL = re.compile(r'\bturn\{(?:[^}]*?\s)?model="?([a-zA-Z0-9_.:/-]{1,128})(?=["\s}])')
 CONTEXT_LIMIT = re.compile(r'\breason="?ContextLimit\b')
 PHASE = re.compile(r'\bphase="?(PreTurn|MidTurn)\b')
-TURN_ID = re.compile(r'\bturn\.id="?([0-9a-f-]{36})\b', re.I)
 MODEL_ROUTE = re.compile(r"/responses(?P<compact>/compact)?(?=$|[\s\"',?}])")
 COMPACTION_SPAN = re.compile(r"\b(?:run_)?auto_compact\{")
-HTTP_ERROR = re.compile(r"\bstatus=[45][0-9]{2}\b|\brequest failed\b", re.I)
-HTTP_SUCCESS = re.compile(r"\bstatus=2[0-9]{2}\b")
+REQUEST_FAILED = re.compile(r"\brequest failed\b", re.I)
 TOOL_DURATION = re.compile(r"\btotal_duration_ms=([0-9]{1,15}(?:\.[0-9]{1,6})?)\b")
-RETRY_REASONS = {
-    "rate_limit": re.compile(r"\bstatus\s*[:=]\s*429\b|\b429\s+too many requests\b", re.I),
-    "capacity": re.compile(r"\bselected model is at capacity\b", re.I),
-    "stream_transport": re.compile(r"\berror decoding response body\b", re.I),
-    "request_transport": re.compile(r"\berror sending request\b", re.I),
-}
-STREAM_ERROR = re.compile(
-    r"stream disconnected|transport error|error (?:reading|processing).*stream|"
-    r"stream error|websocket error|error sending request|connection (?:closed|reset)|unexpected eof",
-    re.I,
-)
 POWER_EVENT = re.compile(
     r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4})\s+"
     r"(Sleep|Wake|DarkWake)\s+(Entering Sleep state|(?:Dark)?Wake from)(.*)$"
@@ -87,12 +81,12 @@ def _open_readonly(database: Path):
 
 
 def _query_rows(
-    connection: sqlite3.Connection, cutoff: float, now: float, *, task_only: bool = False,
+    connection: sqlite3.Connection, cutoff: float, now: float, *, task_only: bool = False, thread_id: str | None = None,
 ) -> sqlite3.Cursor | None:
     columns = {row[1] for row in connection.execute("PRAGMA table_info(logs)")}
     if not {"ts", "level", "target", "feedback_log_body"} <= columns:
         return None
-    if task_only and "thread_id" not in columns:
+    if (task_only or thread_id is not None) and "thread_id" not in columns:
         return None
 
     nanos = (
@@ -104,19 +98,24 @@ def _query_rows(
     order = ", ".join(f"{name} DESC" for name in ("ts", "ts_nanos", "id") if name in columns)
     targets = TASK_TARGETS if task_only else BODY_TARGETS
     markers = ", ".join("?" for _ in targets)
+    scope = "AND thread_id = ?" if thread_id else ""
+    params = (thread_id,) if thread_id else ()
     # Apply the timestamp and row limit to the full log tail before filtering log types.
     # A missing timestamp index in another version is bounded by the progress handler.
     return connection.execute(
         f"""SELECT ts, {nanos}, target, level, {thread}, {process},
                    CASE WHEN target IN ({markers}) AND typeof(feedback_log_body) = 'text'
                         THEN substr(feedback_log_body, 1, ?) END
-            FROM logs WHERE ts >= ? AND ts <= ? AND typeof(ts) = 'integer' ORDER BY {order} LIMIT ?""",
-        (*sorted(targets), BODY_LIMIT, int(cutoff), int(now), ROW_LIMIT + 1),
+            FROM logs WHERE ts >= ? AND ts <= ? AND typeof(ts) = 'integer' {scope}
+            AND (ts > ? OR ({nanos}) >= ?) AND (ts < ? OR ({nanos}) <= ?) ORDER BY {order} LIMIT ?""",
+        (*sorted(targets), BODY_LIMIT + 1, int(cutoff), int(now), *params,
+         int(cutoff), int((cutoff - int(cutoff)) * 1e9), int(now), int((now - int(now)) * 1e9), ROW_LIMIT + 1),
     )
 
 
 def _read_logs(
     codex_home: Path, cutoff: float, now: float, *, task_limit: int | None = None, task_scope: str = "all",
+    thread_id: str | None = None, tracker: Tracker | None = None,
 ) -> tuple[dict, list[float]]:
     database = codex_home / "logs_2.sqlite"
     if not database.is_file():
@@ -124,11 +123,11 @@ def _read_logs(
 
     try:
         with _open_readonly(database) as connection:
-            rows = _query_rows(connection, cutoff, now, task_only=task_limit is not None)
+            rows = _query_rows(connection, cutoff, now, task_only=task_limit is not None, thread_id=thread_id)
             if rows is None:
                 return {"status": "unsupported_schema"}, []
             if task_limit is None:
-                return _analyze_rows(rows, now)
+                return _analyze_rows(rows, now, tracker)
             grouped, coverage = _group_task_rows(rows, now)
         return _format_tasks(codex_home, grouped, coverage, task_limit, task_scope), []
     except (OSError, sqlite3.Error, ValueError):
@@ -148,7 +147,14 @@ def _compaction_phase(body: str) -> str:
     return {"PreTurn": "pre_turn", "MidTurn": "mid_turn"}.get(phase[1] if phase else None, "other")
 
 
-def _analyze_rows(rows: sqlite3.Cursor, now: float) -> tuple[dict, list[float]]:
+def _p90(samples: list[float]) -> float | None:
+    # Nearest rank; avoid labelling the maximum of a handful of samples a tail estimate.
+    return round(sorted(samples)[(9 * len(samples) - 1) // 10], 2) if len(samples) >= 10 else None
+
+
+def _analyze_rows(rows: sqlite3.Cursor, now: float, tracker: Tracker | None = None) -> tuple[dict, list[float]]:
+    tracker = tracker or Tracker()
+    clipped = 0
     compactions = {"pre_turn": 0, "mid_turn": 0, "other": 0}
     thresholds = Counter()
     compaction_ended = {}
@@ -175,39 +181,44 @@ def _analyze_rows(rows: sqlite3.Cursor, now: float) -> tuple[dict, list[float]]:
         oldest_row = seconds
         if not body:
             continue
+        # Raw event traces can contain arbitrary model output, including quoted errors.
+        if target in STREAM_TRANSPORTS and (
+            level == "TRACE" or "SSE event:" in body or "payload=" in body
+            or "failed to parse websocket event:" in body.lower()
+        ):
+            continue
+        if target == CLIENT_TARGET and (level != "WARN" or not FALLBACK.search(body)):
+            continue
+        if len(body) > BODY_LIMIT:
+            clipped += 1
+            continue
+        turn = turn_id(body)
         timestamp = seconds + (nanos or 0) / 1_000_000_000
         route = MODEL_ROUTE.search(body) if target == HTTP_TARGET else None
-        compaction_span = (
-            target in {HTTP_TARGET, COMPACTION_START_TARGET} and COMPACTION_SPAN.search(body) is not None
-        )
+        compaction_span = COMPACTION_SPAN.search(body) is not None
         compaction_request = route is not None and (
             route["compact"] is not None
             or compaction_span and CONTEXT_LIMIT.search(body) is not None and PHASE.search(body) is not None
         )
-        http_error = route is not None and HTTP_ERROR.search(body) is not None
+        http_error = route is not None and bool(HTTP_FAILURE.search(body) or REQUEST_FAILED.search(body))
         http_success = (
             route is not None and not http_error
-            and "Request completed" in body and HTTP_SUCCESS.search(body) is not None
+            and "Request completed" in body and HTTP_OK.search(body) is not None
         )
         if compaction_request and http_success:
             compaction_http["success"] += 1
 
-        if thread and target in {COMPACTION_START_TARGET, HTTP_TARGET}:
-            turn = TURN_ID.search(body)
-            if turn:
-                key = (thread, process, turn[1])
-                if (
-                    http_success and not compaction_request
-                    and "run_sampling_request{" in body and not compaction_span
-                ):
-                    model_headers[key] = timestamp
-                elif (
-                    target == COMPACTION_START_TARGET and "building step world state" in body
-                    and not compaction_span
-                ):
-                    headers = model_headers.pop(key, None)
-                    if headers is not None and 0 <= headers - timestamp <= MAX_MODEL_WAIT_SECONDS:
-                        model_wait_samples.append(headers - timestamp)
+        sampling_header = bool(http_success and not compaction_request and not compaction_span
+                               and "run_sampling_request{" in body)
+        identified = (isinstance(thread, str) and thread.strip() and isinstance(process, str) and process.strip() and turn)
+        if identified and target in {COMPACTION_START_TARGET, HTTP_TARGET}:
+            key = (thread, process, turn)
+            if sampling_header:
+                model_headers[key] = timestamp
+            elif target == COMPACTION_START_TARGET and "building step world state" in body and not compaction_span:
+                headers = model_headers.pop(key, None)
+                if headers is not None and 0 < headers - timestamp <= MAX_MODEL_WAIT_SECONDS:
+                    model_wait_samples.append(headers - timestamp)
 
         if target == TURN_TARGET and level == "TRACE":
             threshold = THRESHOLD.search(body)
@@ -224,33 +235,50 @@ def _analyze_rows(rows: sqlite3.Cursor, now: float) -> tuple[dict, list[float]]:
                 # One response telemetry row per observed request on supported versions.
                 if level == "INFO":
                     compactions[phase] += 1
-            elif thread and (turn := TURN_ID.search(body)):
-                key = (thread, process, turn[1], phase)
+            elif identified:
+                key = (thread, process, turn, phase)
                 if target == COMPACTION_END_TARGET and "context history item counts" in body:
                     compaction_ended[key] = timestamp
                 elif target == COMPACTION_START_TARGET and "building step world state" in body:
                     ended = compaction_ended.pop(key, None)
-                    if ended is not None and 0 <= ended - timestamp <= MAX_COMPACTION_SECONDS:
+                    if ended is not None and 0 < ended - timestamp <= MAX_COMPACTION_SECONDS:
                         compaction_samples.append(ended - timestamp)
 
+        issue = None
         if target == RETRY_TARGET and level in {"WARN", "ERROR"}:
-            # The disconnect wrapper can precede transport or service errors.
-            reason = next((reason for reason, marker in RETRY_REASONS.items() if marker.search(body)), "other")
-            retry_reasons[reason] += 1
+            issue = classify(body)
+            retry_reasons[issue if issue in RETRY_REASONS else "other"] += 1
+        elif target == CLIENT_TARGET:
+            issue = classify(body)
         elif http_error:
+            issue = classify(body)
             if compaction_request:
                 compaction_http["errors"] += 1
             else:
                 response_http_errors += 1
-        elif target in STREAM_TRANSPORTS and STREAM_ERROR.search(body):
+        elif target == TURN_TARGET and "Turn error:" in body and (
+            classify(body) != "other" or DISCONNECTED.search(body)
+        ):
+            issue = classify(body)
+        elif target in STREAM_TRANSPORTS and (
+            STREAM_INTERRUPTION.search(body) or CONNECT.search(body) or DISCONNECTED.search(body)
+            or "SSE Error:" in body
+        ):
+            issue = classify(body)
             stream_errors[STREAM_TRANSPORTS[target]] += 1
-        else:
-            continue
-        model_errors.append(timestamp)
+        if issue:
+            model_errors.append(timestamp)
+        if issue or turn:
+            tracker.observe(thread, process, turn, seconds * 1_000_000_000 + nanos, issue=issue,
+                            compact=compaction_request or compaction_span or COMPACT_REQUEST.search(body),
+                            header=sampling_header)
 
     return {
         "status": "ok",
         "rows_scanned": rows_scanned,
+        "clipped_bodies": clipped,
+        "incident_signals": tracker.summary(),
+        "model_header_p90_seconds": _p90(model_wait_samples),
         "truncated": truncated,
         "oldest_row_age_seconds": round(max(0, now - oldest_row)) if oldest_row is not None else None,
         "compaction_requests": compactions,
@@ -521,7 +549,7 @@ def collect_diagnostics(codex_home: Path, hours: int) -> dict:
     logs, model_errors = _read_logs(codex_home, cutoff, now)
     power = _read_power(cutoff, now, model_errors, logs["status"] == "ok")
     return {
-        "window_hours": hours,
+        "window_hours": hours, "doctor_version": __version__, "evidence_revision": EVIDENCE_REVISION,
         "captured_at_utc": datetime.fromtimestamp(now, UTC).isoformat(timespec="seconds"),
         "logs": logs,
         "power": power,

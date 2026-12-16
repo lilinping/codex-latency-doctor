@@ -85,7 +85,8 @@ class ComparisonTests(unittest.TestCase):
         after["logs"]["compaction_http_response_rows"] = {"errors": 0}
         self.write(before, after)
         report = compare_audits(self.before, self.after)
-        self.assertTrue(report["deltas_available"])
+        self.assertFalse(report["deltas_available"])
+        self.assertIsNone(report["metrics"]["model_header_median"]["change"])
         self.assertTrue(report["notes"])
         self.assertEqual(report["metrics"]["stream_transport_retries"]["after"], 2)
         self.assertEqual(report["metrics"]["compaction_http_errors"]["after"], 0)
@@ -96,3 +97,14 @@ class ComparisonTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(main(["--json", "compare", str(self.before), str(self.after)]), 1)
         self.assertEqual(json.loads(output.getvalue())["message"], "Baseline must come from --json audit.")
+
+    def test_unequal_denominators_withhold_raw_counts_but_show_slow_share(self):
+        before, after = self.snapshot(8), self.snapshot(10)
+        for report, n in ((before, 8), (after, 4)):
+            report["logs"]["model_retry_rows"] = n
+            report["logs"]["model_step_to_http_headers_seconds"].update(samples=n, at_least_30_seconds=1)
+        self.write(before, after)
+        metrics = compare_audits(self.before, self.after)["metrics"]
+        self.assertIsNone(metrics["model_retries"]["change"])
+        self.assertIsNone(metrics["model_header_at_least_30s"]["change"])
+        self.assertEqual(metrics["slow_header_pct"]["change"], 12.5)

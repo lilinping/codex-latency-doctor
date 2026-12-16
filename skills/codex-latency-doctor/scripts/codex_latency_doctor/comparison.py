@@ -4,10 +4,15 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from . import EVIDENCE_REVISION
+
 
 # Labels include units so the same list drives both the comparison and the table.
 METRICS = {
     "model_header_median": "Step to HTTP headers median (s)",
+    "model_header_p90": "Step to HTTP headers P90 (s)",
+    "slow_header_pct": "Paired waits >= 30s (%)",
+    "affected_turns": "Turns with model error/retry signals",
     "model_header_max": "Step to HTTP headers max (s)",
     "model_header_at_least_30s": "Paired header waits >= 30s",
     "model_header_at_least_120s": "Paired header waits >= 120s",
@@ -76,6 +81,11 @@ def _coverage(report: dict, capture_time: datetime | None) -> dict:
     return {
         "captured_at_utc": capture_time.isoformat() if capture_time is not None else None,
         "window_hours": report["window_hours"],
+        "evidence_revision": (
+            "legacy" if "evidence_revision" not in report
+            else EVIDENCE_REVISION if report["evidence_revision"] == EVIDENCE_REVISION else "unknown"
+        ),
+        "clipped_bodies": _count(logs.get("clipped_bodies", 0)),
         "log_status": logs["status"],
         "rows_scanned": _count(logs.get("rows_scanned")),
         "oldest_row_age_seconds": _count(logs.get("oldest_row_age_seconds")),
@@ -105,11 +115,23 @@ def _measurements(report: dict, coverage: dict) -> dict:
 
     headers = group("model_step_to_http_headers_seconds")
     header_samples = _count(headers.get("samples"))
+    slow = _count(headers.get("at_least_30_seconds"))
+    slow_pct = round(100 * slow / header_samples, 2) if header_samples and slow is not None and slow <= header_samples else None
+    p90 = logs.get("model_header_p90_seconds")
+    if not header_samples or header_samples < 10 or type(p90) not in (int, float) or not 0 <= p90 <= 3600:
+        p90 = None
+    signals = group("incident_signals")
+    affected = _count(signals.get("affected_turns"))
+    if _count(signals.get("unattributed_rows")) != 0 or _count(signals.get("ambiguous_turns")) != 0:
+        affected = None
     requests = group("compaction_requests")
     phases = [_count(requests.get(phase)) for phase in ("pre_turn", "mid_turn", "other")]
     compaction_time = group("compaction_log_elapsed_seconds")
     return {
         "model_header_median": duration(headers, "median"),
+        "model_header_p90": (p90, header_samples),
+        "slow_header_pct": (slow_pct, header_samples),
+        "affected_turns": (affected, None),
         "model_header_max": duration(headers, "max"),
         "model_header_at_least_30s": (_count(headers.get("at_least_30_seconds")) if header_samples else None, header_samples),
         "model_header_at_least_120s": (_count(headers.get("at_least_120_seconds")) if header_samples else None, header_samples),
@@ -139,24 +161,59 @@ def compare_audits(baseline: Path, current: Path) -> dict:
     if before["window_hours"] != after["window_hours"]:
         reasons.append("The audit windows have different lengths.")
     if not before_time or not after_time:
-        notes.append("A capture time is unavailable. Check that the audit windows do not overlap.")
+        reasons.append("A capture time is unavailable; window overlap is unknown.")
+        notes.append("Recapture legacy snapshots with timestamps before comparing.")
     elif after_time - before_time <= timedelta(hours=after["window_hours"]):
         reasons.append("The audit windows overlap or the captures are in reverse order.")
     if any(side["log_status"] != "ok" or not side["rows_scanned"] for side in (before, after)):
         reasons.append("At least one snapshot has no readable log rows in its window.")
-    if any(side["truncated"] is True for side in (before, after)):
-        reasons.append("At least one log scan was truncated.")
+    if any(side["truncated"] is not False or side["clipped_bodies"] != 0 for side in (before, after)):
+        reasons.append("At least one scan is partial or its completeness is unknown.")
+    if before["evidence_revision"] != after["evidence_revision"] or before["evidence_revision"] == "unknown":
+        reasons.append("Unknown or different evidence revisions; recapture both using the same Doctor.")
+    notes.append("Counts depend on workload. Header timing is not first visible output or end-to-end speed.")
 
     baseline_metrics = _measurements(before_report, before)
     current_metrics = _measurements(after_report, after)
+
+    def sampled(values, key):
+        number, count = values.get(key, (None, None))
+        return number is not None and bool(count)
+
+    sides = (baseline_metrics, current_metrics)
+    model_pair = all(sampled(v, "model_header_median") for v in sides)
+    compact_pair = all(sampled(v, "compaction_median") for v in sides)
+    tool_pair = all(sampled(v, "tool_median") for v in sides)
+    if not (model_pair or tool_pair or compact_pair):
+        reasons.append("The snapshots do not share a sampled workload; row counts alone are insufficient.")
+    if not model_pair:
+        notes.append("Paired model timings are missing on at least one side. Model and retry changes are withheld.")
+    if not compact_pair:
+        notes.append("Compaction changes require paired compaction timings in both windows.")
+    def equal_samples(key):
+        return baseline_metrics.get(key, (None, None))[1] == current_metrics.get(key, (None, None))[1]
+
+    if (model_pair and not equal_samples("model_header_median")
+            or compact_pair and not equal_samples("compaction_median")):
+        notes.append("Unequal timing sample counts: affected raw count changes are withheld.")
     metrics = {}
     for key in METRICS:
         old, old_samples = baseline_metrics.get(key, (None, None))
         new, new_samples = current_metrics.get(key, (None, None))
+        if "compaction" in key:
+            comparable = compact_pair
+            if key not in ("compaction_median", "compaction_max"):
+                comparable = comparable and equal_samples("compaction_median")
+        elif key == "tool_median":
+            comparable = tool_pair
+        else:
+            comparable = model_pair
+            if key not in ("model_header_median", "model_header_max", "model_header_p90", "slow_header_pct"):
+                comparable = comparable and equal_samples("model_header_median")
         metrics[key] = {
             "before": old,
             "after": new,
-            "change": round(new - old, 2) if not reasons and old is not None and new is not None else None,
+            "change": round(new - old, 2) if comparable and not reasons and old is not None and new is not None else None,
             "before_samples": old_samples,
             "after_samples": new_samples,
         }

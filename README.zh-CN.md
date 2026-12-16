@@ -4,6 +4,30 @@ Codex 长时间没有可见进度时，用这个本地工具查看上下文压�
 
 [English README](README.md) · [真实排查案例](CASE-STUDY.zh-CN.md) · [发布版本](https://github.com/lilinping/codex-latency-doctor/releases)
 
+## 还在重连，或者用完没感觉变快？
+
+**先查实际运行的版本。** 在这份仓库根目录执行：
+
+```sh
+python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py --version
+python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py reconnect THREAD_ID --hours 1
+```
+
+Windows PowerShell 把 `python3` 换成 `py -3`。把 `THREAD_ID` 换成聊天 UUID 或本地 `codex://threads/UUID` 链接。使用插件时，直接运行已安装技能中 `scripts/doctor.py` 的绝对路径；独立 CLI 另查 `codex-latency-doctor --version`。本源码版会显示 **turn-outcomes-v1**，下方固定的 v0.9.0 安装包和标签没有此命令。单纯安装不会改动 Codex，也不会自动加速。
+
+**先看原轮结果，再决定要不要继续。** 命令只读这条对话的本地运行日志和轮次索引元数据，不读聊天正文、不联网、不改配置、不重启、不重放命令。需要结构化输出时，在子命令前加 `--json`，用 `--limit 25` 最多查 25 个受影响轮次。命令成功只表示扫描完成。
+
+| 看到什么 | 下一步 |
+| --- | --- |
+| 三行重试，一轮受影响，收到了响应头，但仍是 `unverified` | 响应头不代表任务已完成。先核对原任务，尤其是写入或发布回执，别重复提交。 |
+| `completed` | 索引确认同一轮在最后一次异常后完成。先找原结果，界面是否恢复、外部操作是否成功仍需另验。 |
+| `failed` 或 `interrupted` | 保留最后已完成步骤，先检查不确定的副作用，再只补缺失部分。 |
+| `rate_limit` 或 `capacity` | 优先检查限流、容量和服务端等待提示，不凭外层断流提示改代理。 |
+| `request_transport` 或 `stream_transport` | 核对故障时的实际线路和休眠唤醒记录。之后的 HTTPS 探测无法证明流式连接已恢复。 |
+| 缺记录、无法归属、扫描截断或时间矛盾 | 核对 Codex 目录和时段。自定义日志库和 SQLite 目录可能不在扫描范围内，零记录不代表没有断线。 |
+
+**怎么判断有没有用？** 保持模型、推理强度、工具组合和起始上下文近似，选同类只读任务，另记第一次可见输出的耗时。用纯 UUID 执行 `--json review THREAD_ID --limit 25`，看 `page_latency`：失败和中断单列，成功轮次仅统计本页有效客户端耗时。对比不能重复计算同一轮。P90 按最近秩法计算，少于 10 个有效样本不显示。即使响应头中位数更快，只要失败增加或长尾变慢，就不能据此承诺提速。[判定细节](skills/codex-latency-doctor/references/recovery.md#reconnect-evidence)。
+
 ## 安装教程
 
 推荐通过 Codex 插件市场安装技能，自动跟随本仓库的 `main` 分支。单独使用 CLI 时，下方命令安装已发布的 v0.9.0 wheel。
@@ -216,7 +240,7 @@ codex-latency-doctor compare before.json after.json
 $codex-latency-doctor:codex-latency-doctor 比较 before.json 和 after.json。先核对采集窗口、日志覆盖和样本数，再解释有哪些指标变化。
 ```
 
-先看两份报告的时间窗口是否等长、扫描是否截断、采集时间是否相隔足够久。差值是当前值减去基线值。工具只在观测窗口和有效数据允许时计算差值。旧版报告如果缺少采集时间，需要自行核对窗口有无重叠。
+先看两份报告的时间窗口是否等长、扫描是否截断、采集时间是否相隔足够久。差值是当前值减去基线值。工具只在观测窗口和有效数据允许时计算差值。缺少采集时间、日志正文超限或诊断版本不同时，不计算差值。模型、压缩和工具各自需要两边都有对应的计时样本。两边计时样本数量不同时，不给出对应原始计数的差值。慢响应头比例按等待至少 30 秒的配对样本占比计算，差值单位为百分点。缺失不等于零。
 
 | 对比指标 | 应结合哪些证据 |
 | --- | --- |

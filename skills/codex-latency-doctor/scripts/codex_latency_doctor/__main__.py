@@ -7,7 +7,8 @@ import sys
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
-from . import __version__
+from . import EVIDENCE_REVISION, __version__
+from .reconnect import reconnect
 from .checks import probe_network, verify_native
 from .comparison import METRICS, ComparisonError, compare_audits
 from .config import REASONING_EFFORTS, ConfigError, change_config, find_matching_backups, inspect_config, restore_config
@@ -48,10 +49,15 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("--codex-home", type=Path, help="Directory containing Codex config, logs, and local state.")
     parser.add_argument("--json", action="store_true", help="Output structured JSON without raw log text.")
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__} ({EVIDENCE_REVISION})")
     commands = parser.add_subparsers(dest="command", required=True)
     audit = commands.add_parser("audit", help="Read configuration, recent logs, and macOS power state.")
     audit.add_argument("--hours", type=_bounded(1, 168), default=24)
+
+    incident = commands.add_parser("reconnect", help="Check original turn outcomes after retry or stream errors (read only).")
+    incident.add_argument("thread_id", metavar="THREAD_ID", help="A local thread UUID or codex://threads/UUID.")
+    incident.add_argument("--hours", type=_bounded(1, 168), default=24)
+    incident.add_argument("--limit", type=_bounded(1, 25), default=5, help="Affected turns to inspect, newest first.")
 
     compare = commands.add_parser("compare", help="Compare two saved JSON audit snapshots.")
     compare.add_argument("baseline", type=Path, metavar="BASELINE")
@@ -185,6 +191,10 @@ def main(argv: list[str] | None = None) -> int:
         match args.command:
             case "audit":
                 result = {"config": inspect_config(codex_home), **collect_diagnostics(codex_home, args.hours)}
+            case "reconnect":
+                result = reconnect(codex_home, args.thread_id, args.hours, args.limit)
+                if result["status"] != "ok":
+                    exit_code = 1
             case "compare":
                 result = compare_audits(args.baseline.expanduser(), args.current.expanduser())
             case "tasks":
@@ -237,6 +247,22 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
+    elif args.command == "reconnect" and result["status"] == "ok":
+        print(f"Last {result['window_hours']}h | {result['rows_scanned']} rows scanned | "
+              f"{result['signal_rows']} signals | {result['affected_turns']} affected turns | "
+              f"{result['unattributed_rows']} unbound signals | {result['compaction_rows_excluded']} compaction rows excluded")
+        print(f"History: {result['history']}. UI and external actions: unverified.")
+        if result["truncated"] or result["clipped_bodies"]:
+            print("Partial scan. Narrow the time window; missing evidence is inconclusive.")
+        for turn in result["turns"]:
+            counts = ", ".join(f"{k}: {n}" for k, n in turn["reasons"].items())
+            marker = turn["gap"] or "indexed terminal status"
+            print(f"  {turn['last_signal_age_seconds']}s ago | {counts} | "
+                  f"later headers: {turn['later_sampling_headers_observed']} | {turn['turn_status']} ({marker})")
+        if result["turns_omitted"]:
+            print(f"Omitted {result['turns_omitted']} older affected turns. Increase --limit up to 25.")
+        for step in result["next_checks"]:
+            print(step)
     elif args.command == "tasks" and "window_hours" in result:
         _print_tasks(result)
     elif args.command == "compare" and result["status"] == "ok":

@@ -8,8 +8,9 @@ import shlex
 import sqlite3
 from datetime import datetime
 from pathlib import Path
+from statistics import median
 
-from .diagnostics import _open_readonly
+from .diagnostics import _open_readonly, _p90
 
 
 def related_thread(codex_home: Path, project: Path, terms: list[str], current: str | None) -> dict:
@@ -292,8 +293,19 @@ def review_turns(codex_home: Path, thread_id: str, after: str | None, limit: int
                         ("image_views", "imageView"), ("sleep_calls", "sleep"),
                     )} if counts else None,
                 })
+            successful = [t for t in turns if t["status"] == "completed"]
+            durations = [t["duration_ms"] for t in successful if t["duration_ms"] is not None]
             result = {
                 "status": "ok", "coverage": coverage, "turns": turns,
+                "page_latency": {
+                    "completed_turns": len(successful),
+                    "failed_turns": sum(t["status"] == "failed" for t in turns),
+                    "interrupted_turns": sum(t["status"] == "interrupted" for t in turns),
+                    "unknown_turns": sum(t["status"] == "unknown" for t in turns),
+                    "completed_duration_samples": len(durations),
+                    "completed_duration_median_ms": median(durations) if durations else None,
+                    "completed_duration_p90_ms": _p90(durations),
+                },
                 "next_cursor": _cursor(scope, page[-1]) if page else after or _cursor(scope, None),
                 "older_turns_omitted": recent and extra, "has_more": not recent and extra,
             }

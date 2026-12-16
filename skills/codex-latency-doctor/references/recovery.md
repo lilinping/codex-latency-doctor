@@ -4,6 +4,12 @@ Use the handoff already present in the chat. For example, “The card route pass
 
 For example, if the regression suite passed on the current build and the simulator disconnected during the keyboard check, record both results. When the simulator reconnects, run the keyboard check. A code or build change can also reopen any regression checks it affects.
 
+## Reconnect evidence
+
+Use the bundled launcher with `--json reconnect THREAD_ID --hours 1 --limit 5`. The output lists the newest **affected turns**, not connection attempts or consecutive outage durations. Only the chosen thread's log tail is scanned (up to 50,000 rows, 16,384 characters per recognized body). The turn and process identifiers are matched in memory. Explicit compaction retries are excluded from these signals, while raw audit counters retain their broader scope. Missing identifiers leave rows unattributed, not successfully resumed.
+
+A later successful sampling header is only a marker. The current history segment must have one matching turn with a recognized terminal status, valid closing position and completion strictly after the last observed error second. Inconsistent timing, conflicting processes, missing history or a partial scan withhold that conclusion. Missing older segments and custom log paths can limit coverage. These are two read-only snapshots, not a transaction across the running app; an in-flight task can finish after the check. If an affected write's result is missing, inspect the target, never relaunch it on the basis of this report. The hook below acts on compact or resume, not network retries.
+
 ## Enable the native reminder
 
 Run these commands with the installed skill launcher (`python3 -B "<skill-dir>/scripts/doctor.py"` on macOS or Linux, `py -3 -B "<skill-dir>/scripts/doctor.py"` on Windows) or the installed CLI.

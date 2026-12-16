@@ -4,6 +4,30 @@
 
 Diagnose long pauses in Codex with local evidence. Check context compaction, model retries, tool timing, and HTTPS reachability. Preview and apply targeted configuration changes, then verify, compare, or roll them back. On macOS, match sleep and wake events with model connection errors. This independent project uses the MIT license.
 
+## Reconnecting, or no noticeable improvement?
+
+**Check what is actually running.** From this checkout's root on macOS/Linux:
+
+```sh
+python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py --version
+python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py reconnect THREAD_ID --hours 1
+```
+
+In PowerShell replace `python3` with `py -3`. Replace `THREAD_ID` with the chat UUID or its local `codex://threads/UUID` link. For a managed skill, run **its** `scripts/doctor.py` by absolute path. For the CLI check `codex-latency-doctor --version` separately. This checkout prints **turn-outcomes-v1**; the pinned v0.9.0 wheel and tag below do not include this command. Installation alone does not change Codex or speed up tasks.
+
+**Read the result before retrying.** This check reads one chat's local runtime logs and terminal index metadata, not its transcript. No account, network probe, config change, restart or command replay. `--json` goes before the command; `--limit 25` includes up to 25 affected turns. A successful command means the scan ran, not that a stream recovered.
+
+| Observation | Next action |
+| --- | --- |
+| Three retry rows, one affected turn, later headers, `unverified` | Headers are not a finished turn. Check the original job and any write/publish receipt. Do not duplicate it. |
+| `completed` | The index records that same turn as completed after the last signal. Check the actual result before resuming; the UI and external command outcome remain unverified. |
+| `failed` or `interrupted` | Save the last confirmed step. Verify outstanding side effects first, then resume only the missing work. |
+| `rate_limit` or `capacity` | Check limits and provider guidance, not the proxy. A generic “stream disconnected” wrapper can obscure service errors. |
+| `request_transport` or `stream_transport` | Compare the actual route and wake time with the failure. A later HTTPS probe cannot certify streaming. |
+| Missing, unbound, truncated or ambiguous evidence | Check the selected Codex home and incident window. A custom log or SQLite directory may not be covered. Absence of evidence is not stability. |
+
+**Measure the effect.** Repeat a representative read-only task with the same model, effort, tool mix and similar starting context. Record time to first visible output separately. Run `--json review THREAD_ID --limit 25` with the bare UUID. `page_latency` counts failures and interruptions separately and gives successful client durations only for that page. Compare matched, non-overlapping work, not two views of the same turns. P90 is nearest rank, withheld below ten valid samples. A faster header median alongside more failures or a worse tail is not evidence of a better experience. [Matching rules](skills/codex-latency-doctor/references/recovery.md#reconnect-evidence).
+
 ## Install
 
 The recommended skill installation follows this repository's `main` branch. The standalone CLI commands below install the published v0.9.0 wheel.
@@ -71,7 +95,7 @@ From a checkout, you can also install with `python -m pip install .` inside an a
 
 ### When Codex shows “Reconnecting 1/5”
 
-Check `model_retry_rows_by_reason` in `audit` near the incident time, alongside SSE and WebSocket error counts. Distinguish send failures and interrupted response streams from capacity and rate limits. A later successful HTTP response in the same turn confirms that headers arrived. Use subsequent chat or tool events to check where the task resumed. If the result of a write is unclear, check the actual state before retrying.
+Check `model_retry_rows_by_reason` in `audit` near the incident time, alongside SSE and WebSocket error counts. Distinguish send failures and interrupted response streams from capacity and rate limits. A later successful HTTP response in the same turn confirms that headers arrived. Use the same-turn terminal index check above before deciding what to resume. If the result of a write is unclear, check the actual state before retrying.
 
 On macOS, `network --samples 3 --compare-direct --compare-macos-proxy` also tests the fixed system HTTPS proxy explicitly. This is a separate route from curl's environment. Automatic proxy configuration, discovery and destination-specific routing need their own check. If sleep or wake coincides with disconnects, check the running app's idle sleep assertion. Use the effective client route and stream evidence to decide whether to change a route.
 
@@ -197,7 +221,7 @@ codex-latency-doctor --json audit --hours 1 > after.json
 codex-latency-doctor compare before.json after.json
 ```
 
-`compare` reads two local `--json audit` files. Use `--json compare before.json after.json` for scripted output. A delta is the current value minus the baseline value. Deltas need compatible windows, complete scans and observations for the metric. For older audits without a capture time, check overlap separately. Each audit aggregates all chats in its window, so minimize unrelated work during both test periods.
+`compare` reads two local `--json audit` files. Use `--json compare before.json after.json` for scripted output. A delta is the current value minus the baseline value. Deltas need compatible windows, complete scans and observations for the metric. A missing capture time, clipped body or different evidence revision suppresses deltas. Model, compaction and tool deltas require paired timing samples from their respective groups in both windows. Unequal timing sample counts also withhold the corresponding raw count deltas. A missing measurement is not zero. The slow-header percentage is the share of paired waits of at least 30 seconds; changes are percentage points. Each audit aggregates all chats in its window, so minimize unrelated work during both test periods.
 
 With both reports saved, you can send the following in a Codex chat. Include the full paths if the reports are in another directory.
 
