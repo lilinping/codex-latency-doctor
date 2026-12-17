@@ -4,6 +4,18 @@
 
 Diagnose long pauses in Codex with local evidence. Check context compaction, model retries, tool timing, and HTTPS reachability. Preview and apply targeted configuration changes, then verify, compare, or roll them back. On macOS, match sleep and wake events with model connection errors. This independent project uses the MIT license.
 
+## Start with the symptom, not a setting
+
+| What you see | First evidence to collect | What it does not prove |
+| --- | --- | --- |
+| Repeated reconnects in one chat | Run the checkout's read-only `reconnect` command for that chat and check whether the same affected turn reached a terminal state. | An HTTP probe or a later header does not mean the earlier stream or its external work completed. |
+| A local tool run takes too long | Use `tasks` for timing and read the original job or output receipt before replaying work. | A slow tool run is not automatically a model or network problem. |
+| Old files or images are read again | Review the one affected chat with an explicit time window or cursor. | Mere repetition does not tell you whether context recovery caused it. |
+
+**Why we build it:** a pause can come from several different places. Collect local evidence first, propose a reversible change only when it fits the observation, then compare similar work before and after. It does not promise a faster model or a universal reconnect fix.
+
+**Release status:** the source checkout has the read-only turn-outcome report; the v0.9.0 package does not. The next useful validation is a real, naturally observed reconnect paired with independent evidence of whether a turn and its external work completed. Keep evidence local and redact any excerpt you share.
+
 ## Reconnecting, or no noticeable improvement?
 
 **Check what is actually running.** From this checkout's root on macOS/Linux:
