@@ -104,7 +104,10 @@ def reconnect(home: Path, thread: str, hours: int, limit: int) -> dict:
         else:
             row = outcomes.get(key[1])
             status, gap = _terminal(row, incident, now)
-            if not gap and tracker.headers.get(key, 0) // 1_000_000_000 > row[1]:
+            header_stamp = tracker.headers.get(key)
+            # A header in the terminal second cannot establish the order:
+            # history keeps whole seconds, unlike the runtime log.
+            if not gap and header_stamp is not None and header_stamp // 1_000_000_000 >= row[1]:
                 status, gap = "unverified", "ambiguous_timing"
         turns.append({
             "last_signal_age_seconds": int(now) - incident.last,

@@ -249,6 +249,18 @@ class ReconnectTests(unittest.TestCase):
         self.end(at=4950)
         self.assertEqual(self.report()["turns"][0]["gap"], "ambiguous_timing")
 
+    def test_sampling_header_in_terminal_second_cannot_confirm_order(self):
+        self.log()
+        self.end(at=4950)
+        for nanos in (0, 949_000_000):
+            with self.subTest(nanos=nanos):
+                self.log(4950, HEADER, d.HTTP_TARGET, nanos=nanos)
+                r = self.report()
+                self.assertTrue(r["turns"][0]["later_sampling_headers_observed"])
+                self.assertEqual(r["turns"][0]["gap"], "ambiguous_timing")
+                self.assertEqual(r["shown_outcomes"], {"unverified": 1})
+                self.assertEqual((r["ui_recovery"], r["command_results"]), ("unverified", "unverified"))
+
     def test_mixed_workloads_compare_only_shared_measurements(self):
         self.log(4700, "building step world state", d.COMPACTION_START_TARGET)
         self.log(4730, HEADER, d.HTTP_TARGET)
