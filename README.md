@@ -2,19 +2,34 @@
 
 [简体中文使用指南](README.zh-CN.md) · [Chinese case study](CASE-STUDY.zh-CN.md) · [Releases](https://github.com/lilinping/codex-latency-doctor/releases)
 
-Diagnose long pauses in Codex with local evidence. Check context compaction, model retries, tool timing, and HTTPS reachability. Preview and apply targeted configuration changes, then verify, compare, or roll them back. On macOS, match sleep and wake events with model connection errors. This independent project uses the MIT license.
+When Codex goes quiet, find out whether it is waiting on a response, running a tool, compacting context, or retrying a connection. Doctor reads local evidence. Installing it does not speed up the model or change your settings. This is an independent [MIT-licensed project](LICENSE).
 
-## Start with the symptom, not a setting
+## First check in three steps
 
-| What you see | First evidence to collect | What it does not prove |
+1. **In a new Codex chat, paste this:**
+   ```text
+   $codex-latency-doctor:codex-latency-doctor Codex went quiet in the last hour. Check local logs only. What was it waiting for? Give me the evidence and one next step. Don't change settings or retry work.
+   ```
+   If Doctor is not in the skill picker, follow the [two-command plugin install](#install-the-skill-with-automatic-updates), open a new chat and paste the same line. You don't need the standalone CLI.
+2. **Read what the evidence says.** A slow tool points to the original job's output. For a disconnect, give Doctor the affected chat's local link and ask whether that same turn finished.
+3. **Resume only unfinished work.** If Doctor cannot tell whether a write or publish went through, check the original destination before you retry. If the job already finished, stop here.
+
+### What v0.10.0 helps you decide
+
+| Problem | What Doctor can tell you |
+| --- | --- |
+| Several reconnects in one chat | Groups retry rows by turn. Distinguishes quota from capacity; only a stopped capacity case with matching evidence can yield an offline model suggestion. It doesn't switch models or rerun the task. |
+| Long silence | Separates recorded tool time, waits for response headers and context compaction. On a Mac, compare the timing with sleep/wake. Missing records stay unknown. |
+| A change didn't feel faster | Compares like-for-like local audit reports; keeps successful timings separate from failures. A response header is not the first visible answer. |
+
+### Before and after: what did users actually gain?
+
+| Observation and conditions | Before → after | What it shows |
 | --- | --- | --- |
-| Repeated reconnects in one chat | Run the checkout's read-only `reconnect` command for that chat and check whether the same affected turn reached a terminal state. | An HTTP probe or a later header does not mean the earlier stream or its external work completed. |
-| A local tool run takes too long | Use `tasks` for timing and read the original job or output receipt before replaying work. | A slow tool run is not automatically a model or network problem. |
-| Old files or images are read again | Review the one affected chat with an explicit time window or cursor. | Mere repetition does not tell you whether context recovery caused it. |
+| One Mac, short tasks around cleanup of failing tool registrations; short observation window, not a controlled benchmark | Short requests: ~8 s → ~9–12 s. The corresponding startup errors stopped appearing. | The repeated errors went away; these tasks did **not** get faster. [Anonymized case](CASE-STUDY.zh-CN.md) |
+| [Public CLI test](tests/test_comparison.py); two separate one-hour synthetic reports, four paired waits per window | Median wait for response headers: 12.5 s → 9.0 s (−3.5 s) | Demonstrates the comparison calculation, **not** a user speedup. [Compare your own runs](#compare-before-and-after-a-change) |
 
-**Why we build it:** a pause can come from several different places. Collect local evidence first, propose a reversible change only when it fits the observation, then compare similar work before and after. It does not promise a faster model or a universal reconnect fix.
-
-**Release status:** v0.10.0 includes the read-only turn-outcome report. The next useful validation is a real, naturally observed reconnect paired with independent evidence of whether a turn and its external work completed. Keep evidence local and redact any excerpt you share.
+For your own comparison, repeat the same read-only task with the same model, effort and similar context. Record the time to first visible output, whether the task finished, and the number of attempts. Do not claim improvement from unmatched runs.
 
 ## Reconnecting, or no noticeable improvement?
 
