@@ -85,6 +85,7 @@ class LogTests(unittest.TestCase):
             (21, d.HTTP_TARGET, "DEBUG", "Request completed path=/responses/compact-extra status=200"),
             (22, d.HTTP_TARGET, "DEBUG", "Request started path=/responses/compact status=200"),
             (23, d.TOOL_TARGET, "DEBUG", "Request completed path=/responses/compact status=200"),
+            (23, d.RETRY_TARGET, "WARN", "error_kind=insufficient_quota; previous error: server_overloaded"),
             (24, d.RETRY_TARGET, "WARN", "stream disconnected before completion: Selected model is at capacity"),
             (25, d.RETRY_TARGET, "ERROR", "exceeded retry limit, status: 429"),
             (26, d.RETRY_TARGET, "WARN", "stream connection failed; waiting to retry: error sending request"),
@@ -95,16 +96,16 @@ class LogTests(unittest.TestCase):
              "run_auto_compact{reason=ContextLimit phase=PreTurn} Request failed path=/responses status=503"),
         ])
         report, errors = d._read_logs(self.home, 0, 30)
-        self.assertEqual(report["model_retry_rows"], 6)
+        self.assertEqual(report["model_retry_rows"], 7)
         self.assertEqual(report["model_retry_rows_by_reason"], {
-            "rate_limit": 1, "capacity": 1, "stream_transport": 1, "request_transport": 1, "other": 2,
+            "insufficient_quota": 1, "rate_limit": 1, "capacity": 1, "stream_transport": 1, "request_transport": 1, "other": 2,
         })
         self.assertEqual(report["model_stream_error_rows"], 3)
         self.assertEqual(report["model_stream_error_rows_by_transport"], {"sse": 1, "websocket": 1, "other": 1})
         self.assertEqual(report["model_http_error_rows"], 3)
         self.assertEqual(report["model_response_http_error_rows"], 1)
         self.assertEqual(report["compaction_http_response_rows"], {"success": 2, "errors": 2})
-        self.assertEqual(errors, [10.0, 11.0, 13.0, 14.0, 15.0, 18.0, 19.0, 24.0, 25.0, 26.0, 27.0, 29.0])
+        self.assertEqual(errors, [10.0, 11.0, 13.0, 14.0, 15.0, 18.0, 19.0, 23.0, 24.0, 25.0, 26.0, 27.0, 29.0])
         self.assertNotIn("private-", json.dumps(report))
 
     def test_reports_truncation_before_target_filtering(self):

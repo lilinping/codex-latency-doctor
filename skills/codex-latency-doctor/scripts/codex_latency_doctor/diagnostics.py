@@ -271,7 +271,7 @@ def _analyze_rows(rows: sqlite3.Cursor, now: float, tracker: Tracker | None = No
         if issue or turn:
             tracker.observe(thread, process, turn, seconds * 1_000_000_000 + nanos, issue=issue,
                             compact=compaction_request or compaction_span or COMPACT_REQUEST.search(body),
-                            header=sampling_header)
+                            header=sampling_header, body=body)
 
     return {
         "status": "ok",

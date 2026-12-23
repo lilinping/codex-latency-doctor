@@ -14,7 +14,7 @@ Diagnose long pauses in Codex with local evidence. Check context compaction, mod
 
 **Why we build it:** a pause can come from several different places. Collect local evidence first, propose a reversible change only when it fits the observation, then compare similar work before and after. It does not promise a faster model or a universal reconnect fix.
 
-**Release status:** the source checkout has the read-only turn-outcome report; the v0.9.0 package does not. The next useful validation is a real, naturally observed reconnect paired with independent evidence of whether a turn and its external work completed. Keep evidence local and redact any excerpt you share.
+**Release status:** v0.10.0 includes the read-only turn-outcome report. The next useful validation is a real, naturally observed reconnect paired with independent evidence of whether a turn and its external work completed. Keep evidence local and redact any excerpt you share.
 
 ## Reconnecting, or no noticeable improvement?
 
@@ -25,7 +25,7 @@ python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py --version
 python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py reconnect THREAD_ID --hours 1
 ```
 
-In PowerShell replace `python3` with `py -3`. Replace `THREAD_ID` with the chat UUID or its local `codex://threads/UUID` link. For a managed skill, run **its** `scripts/doctor.py` by absolute path. For the CLI check `codex-latency-doctor --version` separately. This checkout prints **turn-outcomes-v1**; the pinned v0.9.0 wheel and tag below do not include this command. Installation alone does not change Codex or speed up tasks.
+In PowerShell replace `python3` with `py -3`. Replace `THREAD_ID` with the chat UUID or its local `codex://threads/UUID` link. For a managed skill, run **its** `scripts/doctor.py` by absolute path. For the CLI check `codex-latency-doctor --version` separately. The v0.10.0 CLI and skill report **turn-outcomes-v1**. Installation alone does not change Codex or speed up tasks.
 
 **Read the result before retrying.** This check reads one chat's local runtime logs and terminal index metadata, not its transcript. No account, network probe, config change, restart or command replay. `--json` goes before the command; `--limit 25` includes up to 25 affected turns. A successful command means the scan ran, not that a stream recovered.
 
@@ -40,9 +40,13 @@ In PowerShell replace `python3` with `py -3`. Replace `THREAD_ID` with the chat 
 
 **Measure the effect.** Repeat a representative read-only task with the same model, effort, tool mix and similar starting context. Record time to first visible output separately. Run `--json review THREAD_ID --limit 25` with the bare UUID. `page_latency` counts failures and interruptions separately and gives successful client durations only for that page. Compare matched, non-overlapping work, not two views of the same turns. P90 is nearest rank, withheld below ten valid samples. A faster header median alongside more failures or a worse tail is not evidence of a better experience. [Matching rules](skills/codex-latency-doctor/references/recovery.md#reconnect-evidence).
 
+After a capacity error, check the original receipt before retrying. For an offline suggestion, substitute the actual model and effort below. A catalog match does not establish live availability. No settings are changed and no task is submitted.
+
+`codex-latency-doctor --json nearby --error server_overloaded --model MODEL --effort EFFORT --input text`
+
 ## Install
 
-The recommended skill installation follows this repository's `main` branch. The standalone CLI commands below install the published v0.9.0 wheel.
+The recommended skill installation follows this repository's `main` branch. The standalone CLI commands below install the published v0.10.0 wheel.
 
 Requires Python 3.11+ on Windows 10/11, macOS, or Linux. Check `py -3 --version` in PowerShell or `python3 --version` on macOS and Linux. If Windows has no `py` launcher, check `python --version` and use `python` in the virtual environment setup below. If you have several versions, you can select one explicitly, for example `py -3.12` or `python3.12`. Open a fresh terminal after installing Python. [Python downloads](https://www.python.org/downloads/)
 
@@ -65,10 +69,10 @@ $codex-latency-doctor:codex-latency-doctor Investigate long pauses over the last
 
 **Migrating a previous installation.** `$skill-installer` copies a snapshot, even when its URL contains `main`. Run the two marketplace commands above and verify that the managed skill appears in a new chat. Then move the old `skills/codex-latency-doctor` folder outside the Codex `skills` directory as a backup. The default Codex home is `.codex` under your user home, unless `CODEX_HOME` points elsewhere. Update saved prompts that point directly at the old folder to use the full skill name above.
 
-**Fixed version.** For a deliberate pin or a client without plugin support, use the command below in Codex. This copy stays on v0.9.0 and appears as `$codex-latency-doctor`.
+**Fixed version.** For a deliberate pin or a client without plugin support, use the command below in Codex. This copy stays on v0.10.0 and appears as `$codex-latency-doctor`.
 
 ```text
-$skill-installer Install https://github.com/lilinping/codex-latency-doctor/tree/v0.9.0/skills/codex-latency-doctor
+$skill-installer Install https://github.com/lilinping/codex-latency-doctor/tree/v0.10.0/skills/codex-latency-doctor
 ```
 
 ### Install the CLI in Windows PowerShell
@@ -80,7 +84,7 @@ For Codex running inside WSL, follow the Linux steps inside that WSL distributio
 ```powershell
 py -3 -m venv .venv
 $doctorPython = '.\.venv\Scripts\python.exe'
-& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.9.0/codex_latency_doctor-0.9.0-py3-none-any.whl'
+& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.10.0/codex_latency_doctor-0.10.0-py3-none-any.whl'
 & $doctorPython -m codex_latency_doctor --version
 & $doctorPython -m codex_latency_doctor audit --hours 24
 ```
@@ -92,7 +96,7 @@ Calling the virtual environment's Python executable directly avoids activating t
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.9.0/codex_latency_doctor-0.9.0-py3-none-any.whl'
+python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.10.0/codex_latency_doctor-0.10.0-py3-none-any.whl'
 codex-latency-doctor --version
 codex-latency-doctor audit --hours 24
 ```

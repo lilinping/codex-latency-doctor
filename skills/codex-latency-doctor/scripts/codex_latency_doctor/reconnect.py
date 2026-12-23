@@ -63,6 +63,8 @@ def _next_steps(tracker, results):
     steps = []
     if tracker.unbound or any(t["turn_status"] != "completed" for t in results):
         steps.append("Check pending command, file or publish receipts before resuming. Never replay an uncertain write.")
+    if tracker.rows["insufficient_quota"]:
+        steps.append("Check available quota for the active account and organization before retrying.")
     if tracker.rows["rate_limit"] or tracker.rows["capacity"]:
         steps.append("Check provider limits and wait instructions; these signals do not diagnose a broken connection.")
     if tracker.rows["http_error"]:
@@ -116,6 +118,12 @@ def reconnect(home: Path, thread: str, hours: int, limit: int) -> dict:
             "later_sampling_headers_observed": incident.headers if key not in tracker.ambiguous else None,
             "turn_status": status, "gap": gap,
         })
+        if (len(turns) == 1 and not gap and status in ("interrupted", "failed")
+                and set(incident.reasons) == {"capacity"} and len(incident.requests) == 1
+                and not incident.headers and 0 <= now - incident.last <= 1800):
+            from .capacity import route
+
+            turns[-1]["text_fallback"] = route(home, "server_overloaded", *next(iter(incident.requests)))
     return {
         **base, "history": history, "rows_scanned": logs["rows_scanned"],
         "oldest_row_age_seconds": logs["oldest_row_age_seconds"],

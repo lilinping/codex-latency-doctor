@@ -54,6 +54,12 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     audit = commands.add_parser("audit", help="Read configuration, recent logs, and macOS power state.")
     audit.add_argument("--hours", type=_bounded(1, 168), default=24)
 
+    nearby = commands.add_parser("nearby", help="Select a compatible model after a capacity error (offline).")
+    nearby.add_argument("--error", required=True, help="Short error code or message only.")
+    nearby.add_argument("--model", required=True)
+    nearby.add_argument("--effort", required=True)
+    nearby.add_argument("--input", action="append", choices=("text", "image", "audio", "video"))
+    nearby.add_argument("--exclude", action="append", default=[])
     incident = commands.add_parser("reconnect", help="Check original turn outcomes after retry or stream errors (read only).")
     incident.add_argument("thread_id", metavar="THREAD_ID", help="A local thread UUID or codex://threads/UUID.")
     incident.add_argument("--hours", type=_bounded(1, 168), default=24)
@@ -191,6 +197,11 @@ def main(argv: list[str] | None = None) -> int:
         match args.command:
             case "audit":
                 result = {"config": inspect_config(codex_home), **collect_diagnostics(codex_home, args.hours)}
+            case "nearby":
+                from .capacity import route
+
+                result = route(codex_home, args.error, args.model, args.effort,
+                               args.input or ["text"], args.exclude)
             case "reconnect":
                 result = reconnect(codex_home, args.thread_id, args.hours, args.limit)
                 if result["status"] != "ok":
@@ -259,6 +270,8 @@ def main(argv: list[str] | None = None) -> int:
             marker = turn["gap"] or "indexed terminal status"
             print(f"  {turn['last_signal_age_seconds']}s ago | {counts} | "
                   f"later headers: {turn['later_sampling_headers_observed']} | {turn['turn_status']} ({marker})")
+            if choice := turn.get("text_fallback"):
+                print("  Text fallback (not applied):", choice.get("model", choice["status"]), choice.get("effort", ""))
         if result["turns_omitted"]:
             print(f"Omitted {result['turns_omitted']} older affected turns. Increase --limit up to 25.")
         for step in result["next_checks"]:

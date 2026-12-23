@@ -13,7 +13,7 @@ python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py --version
 python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py reconnect THREAD_ID --hours 1
 ```
 
-Windows PowerShell 把 `python3` 换成 `py -3`。把 `THREAD_ID` 换成聊天 UUID 或本地 `codex://threads/UUID` 链接。使用插件时，直接运行已安装技能中 `scripts/doctor.py` 的绝对路径；独立 CLI 另查 `codex-latency-doctor --version`。本源码版会显示 **turn-outcomes-v1**，下方固定的 v0.9.0 安装包和标签没有此命令。单纯安装不会改动 Codex，也不会自动加速。
+Windows PowerShell 把 `python3` 换成 `py -3`。把 `THREAD_ID` 换成聊天 UUID 或本地 `codex://threads/UUID` 链接。使用插件时，直接运行已安装技能中 `scripts/doctor.py` 的绝对路径；独立 CLI 另查 `codex-latency-doctor --version`。v0.10.0 安装包和技能均显示 **turn-outcomes-v1**。单纯安装不会改动 Codex，也不会自动加速。
 
 **先看原轮结果，再决定要不要继续。** 命令只读这条对话的本地运行日志和轮次索引元数据，不读聊天正文、不联网、不改配置、不重启、不重放命令。需要结构化输出时，在子命令前加 `--json`，用 `--limit 25` 最多查 25 个受影响轮次。命令成功只表示扫描完成。
 
@@ -28,9 +28,13 @@ Windows PowerShell 把 `python3` 换成 `py -3`。把 `THREAD_ID` 换成聊天 U
 
 **怎么判断有没有用？** 保持模型、推理强度、工具组合和起始上下文近似，选同类只读任务，另记第一次可见输出的耗时。用纯 UUID 执行 `--json review THREAD_ID --limit 25`，看 `page_latency`：失败和中断单列，成功轮次仅统计本页有效客户端耗时。对比不能重复计算同一轮。P90 按最近秩法计算，少于 10 个有效样本不显示。即使响应头中位数更快，只要失败增加或长尾变慢，就不能据此承诺提速。[判定细节](skills/codex-latency-doctor/references/recovery.md#reconnect-evidence)。
 
+容量不足时先核实原任务回执。将下方 MODEL 和 EFFORT 换成原模型和推理强度，离线查询备选。目录匹配无法确认实时容量。命令不会改设置或提交任务。
+
+`codex-latency-doctor --json nearby --error server_overloaded --model MODEL --effort EFFORT --input text`
+
 ## 安装教程
 
-推荐通过 Codex 插件市场安装技能，自动跟随本仓库的 `main` 分支。单独使用 CLI 时，下方命令安装已发布的 v0.9.0 wheel。
+推荐通过 Codex 插件市场安装技能，自动跟随本仓库的 `main` 分支。单独使用 CLI 时，下方命令安装已发布的 v0.10.0 wheel。
 
 支持 Windows 10/11、macOS 和 Linux。需要 Python 3.11 或以上版本。先核对版本。
 
@@ -58,10 +62,10 @@ $codex-latency-doctor:codex-latency-doctor 只读排查最近 24 小时的卡顿
 
 **从旧版迁移。** `$skill-installer` 安装的是一次性副本，安装地址中写 `main` 也一样。先执行上面的两条市场安装命令，在新聊天确认能选到新版，再把旧的 `skills/codex-latency-doctor` 文件夹移到 Codex 的 `skills` 目录之外作为备份。Codex 默认目录为用户主目录下的 `.codex`，自定义位置以 `CODEX_HOME` 为准。保存过旧目录绝对路径的提示词可改用上面的技能全名。
 
-**固定版本。** 需要固定在 v0.9.0 或使用尚无插件功能的 Codex 时，在聊天里运行下面的指令。此方式保留固定副本，技能名为 `$codex-latency-doctor`。
+**固定版本。** 需要固定在 v0.10.0 或使用尚无插件功能的 Codex 时，在聊天里运行下面的指令。此方式保留固定副本，技能名为 `$codex-latency-doctor`。
 
 ```text
-$skill-installer 请从 https://github.com/lilinping/codex-latency-doctor/tree/v0.9.0/skills/codex-latency-doctor 安装技能
+$skill-installer 请从 https://github.com/lilinping/codex-latency-doctor/tree/v0.10.0/skills/codex-latency-doctor 安装技能
 ```
 
 ### Windows PowerShell 安装 CLI
@@ -73,7 +77,7 @@ $skill-installer 请从 https://github.com/lilinping/codex-latency-doctor/tree/v
 ```powershell
 py -3 -m venv .venv
 $doctorPython = '.\.venv\Scripts\python.exe'
-& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.9.0/codex_latency_doctor-0.9.0-py3-none-any.whl'
+& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.10.0/codex_latency_doctor-0.10.0-py3-none-any.whl'
 & $doctorPython -m codex_latency_doctor --version
 & $doctorPython -m codex_latency_doctor audit --hours 24
 ```
@@ -85,7 +89,7 @@ $doctorPython = '.\.venv\Scripts\python.exe'
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.9.0/codex_latency_doctor-0.9.0-py3-none-any.whl'
+python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.10.0/codex_latency_doctor-0.10.0-py3-none-any.whl'
 codex-latency-doctor --version
 codex-latency-doctor audit --hours 24
 ```

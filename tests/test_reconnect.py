@@ -60,6 +60,22 @@ class ReconnectTests(unittest.TestCase):
     def report(self, limit=5):
         return reconnect(self.home, CHAT, 1, limit)
 
+    def test_quota_with_prior_overload_has_no_fallback(self):
+        self.log(body="model=gpt-6.3-astra codex.turn.reasoning_effort=medium "
+                      "error_kind=insufficient_quota; previous error: server_overloaded")
+        self.end("interrupted")
+        report = self.report()
+        self.assertEqual(report["by_reason"], {"insufficient_quota": 1})
+        self.assertNotIn("text_fallback", report["turns"][0])
+
+    def test_only_stopped_capacity_selects_fallback(self):
+        self.log(body="model=gpt-6.3-astra codex.turn.reasoning_effort=medium error_kind=server_overloaded")
+        self.assertNotIn("text_fallback", self.report()["turns"][0])
+        self.end("interrupted")
+        with patch("codex_latency_doctor.capacity.route", return_value={"status": "selected"}) as choose:
+            self.assertEqual(self.report()["turns"][0]["text_fallback"]["status"], "selected")
+            choose.assert_called_once_with(self.home, "server_overloaded", "gpt-6.3-astra", "medium")
+
     def test_both_turn_formats_group_retries_cli_output_has_no_ids_or_raw_fields(self):
         self.log()
         self.log(4810, f'turn.id="{TURN}" retrying response stream error_kind=response_stream_failed', turn=None)
