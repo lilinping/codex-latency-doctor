@@ -21,6 +21,7 @@ When Codex goes quiet, find out whether it is waiting on a response, running a t
 | Several reconnects in one chat | Groups retry rows by turn. Distinguishes quota from capacity; only a stopped capacity case with matching evidence can yield an offline model suggestion. It doesn't switch models or rerun the task. |
 | Long silence | Separates recorded tool time, waits for response headers and context compaction. On a Mac, compare the timing with sleep/wake. Missing records stay unknown. |
 | A change didn't feel faster | Compares like-for-like local audit reports; keeps successful timings separate from failures. A response header is not the first visible answer. |
+| Context gets sent or read again | Reuse confirmed results and bring forward only the missing work. Less repeated text is useful, but it does **not** prove a provider cache hit. [How to measure it](#did-the-input-cache-help) |
 
 ### Before and after: what did users actually gain?
 
@@ -30,6 +31,17 @@ When Codex goes quiet, find out whether it is waiting on a response, running a t
 | [Public CLI test](tests/test_comparison.py); two separate one-hour synthetic reports, four paired waits per window | Median wait for response headers: 12.5 s → 9.0 s (−3.5 s) | Demonstrates the comparison calculation, **not** a user speedup. [Compare your own runs](#compare-before-and-after-a-change) |
 
 For your own comparison, repeat the same read-only task with the same model, effort and similar context. Record the time to first visible output, whether the task finished, and the number of attempts. Do not claim improvement from unmatched runs.
+
+### Did the input cache help?
+
+Ask Doctor: **“What did we repeat? If the actual input and cached-token counts are missing, say unknown.”** Reusing a prior result or finding an old chat is not the same as the provider reusing cached input. v0.10.0 does not collect the provider's `cached_input_tokens` counter.
+
+If you already have usage for comparable requests, calculate **cached share of input tokens** as **sum(cached input) / sum(total input)**, not the average of per-request percentages. Total input includes cached tokens. Report the uncached count as well. Separate cold starts, the first turn after compaction, and ordinary follow-ups. Missing counters or zero total input mean **unknown**, not 0%.
+
+| Offline evidence (not a shipped feature) | Result | Meaning |
+| --- | --- | --- |
+| Repeated-input candidate, based on v0.9.0; one synthetic initial message plus two continuations, 15 tests passed | 862 → 453 input-text bytes (409 fewer; 47.4%) | Less text would be sent in this example. Not yet merged; no provider call or measured cache hit, speedup or cost saving. |
+| Cache-accounting candidate, synthetic example from a 13-case suite | 500 input tokens: 200 cached, 300 uncached → 40% cached | Checks the calculation, not an increase in cache use. |
 
 ## Reconnecting, or no noticeable improvement?
 
