@@ -4,6 +4,12 @@
 
 When Codex goes quiet, find out whether it is waiting on a response, running a tool, compacting context, or retrying a connection. Doctor reads local evidence. Installing it does not speed up the model or change your settings. This is an independent [MIT-licensed project](LICENSE).
 
+## When a single turn takes 20 minutes
+
+Ask Doctor to find the longest interval, separate tool execution from waiting, and identify work that already finished. Reuse that output before starting another run. [Compare similar turns](#compare-before-and-after-a-change) with the same task and model.
+
+For [input caching](#did-the-input-cache-help), divide total cached input tokens by total input tokens across the same requests. Missing counters or a zero denominator leave the rate unknown. Doctor v0.10.0 cannot infer provider cache hits from shorter prompts.
+
 ## First check in three steps
 
 1. **In a new Codex chat, paste this:**
@@ -382,3 +388,7 @@ Pass the same `--codex-home` before `backups` if you used it for `apply`. The re
 ```sh
 PYTHONPATH=skills/codex-latency-doctor/scripts python3 -m unittest discover -s tests -v
 ```
+
+## Citation
+
+Use [CITATION.cff](CITATION.cff) or GitHub’s **Cite this repository**. Include the release tag or the commit printed by `git rev-parse HEAD`. Link the specific [case study](CASE-STUDY.zh-CN.md) at that revision when discussing its results.

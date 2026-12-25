@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: Cite the release or commit you used. Include its permalink for reproducibility.
+title: Codex Latency Doctor
+type: software
+authors:
+- name: lilinping
+  website: https://github.com/lilinping
+repository-code: https://github.com/lilinping/codex-latency-doctor
+license: MIT
