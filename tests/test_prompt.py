@@ -1,6 +1,9 @@
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+from unittest.mock import patch
+
+from codex_latency_doctor.prompt import reference
 import subprocess
 import sys
 import tempfile
@@ -91,6 +94,20 @@ class PromptTests(unittest.TestCase):
         self.assertNotIn("只改标题".encode(), result)
         for path in (".", "PrivateMissing", "../task", str(self.cwd / "task")):
             self.cli(*args, path, ok=False)
+
+    def test_reference_windows_short_cwd(self):
+        # Windows can return the 8.3 spelling from getcwd but expand it on resolve.
+        short = Path("C:/Users/RUNNER~1/work")
+        root = PureWindowsPath("C:/Users/Runner Account/work")
+
+        def canonical(path, *, strict):
+            self.assertTrue(strict)
+            return {short: root, Path("task"): root / "task"}[path]
+
+        with patch.object(Path, "cwd", return_value=short), \
+             patch.object(Path, "is_file", return_value=True), \
+             patch.object(Path, "resolve", canonical):
+            self.assertIn('"task"', reference("task"))
 
     def test_reference_escape(self):
         target = self.cwd.parent / "PrivateFile"

@@ -28,7 +28,7 @@ def read_text(filename, *, stdin=False):
 def reference(filename):
     path = Path(filename)
     if (path.anchor or ".." in path.parts or not path.is_file()
-            or not path.resolve(strict=True).is_relative_to(Path.cwd())):
+            or not path.resolve(strict=True).is_relative_to(Path.cwd().resolve(strict=True))):
         raise ValueError
     return f"Use the current contents of {json.dumps(path.as_posix(), ensure_ascii=False)} as the task input."
 
