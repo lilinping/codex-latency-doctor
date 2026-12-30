@@ -50,9 +50,11 @@ Create three UTF-8 files. Keep trusted instructions in `rules.md`, the initial g
 
 ```sh
 codex-latency-doctor prompt --rules rules.md --task first.md
-codex-latency-doctor prompt --follow-up --task change.md
+codex-latency-doctor prompt --follow-up retained --task change.md
 codex-latency-doctor --json prompt --compare --rules rules.md --task change.md
 ```
+
+Use `--follow-up retained` only when the caller knows the same chat retains the required history and the rules are unchanged. A bare flag fails without printing the prompt. If the state is unknown, reset or changed, use `--rules` with current rules and a complete task.
 
 The first two commands **print private content** for your runner. They never send it or save a session. Use the first form for a new chat, a stateless request, or missing context. Use the second only when your runner retains the conversation **and** the rules. Include new constraints, decisions and required evidence. After a reset or uncertain handoff, restore the current rules and a short, complete task brief. Keep changing data after the stable prefix.
 

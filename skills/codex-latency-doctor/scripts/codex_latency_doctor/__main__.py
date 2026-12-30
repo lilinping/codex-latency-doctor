@@ -56,8 +56,8 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
                                  description="Print private prompt text unless --compare is set. No chat is opened or verified.")
     context = prompt.add_mutually_exclusive_group(required=True)
     context.add_argument("--rules", metavar="FILE", help="Trusted fixed instructions for a new or reset chat.")
-    context.add_argument("--follow-up", action="store_true",
-                         help="Only for a continuing chat that retains all required rules and context.")
+    context.add_argument("--follow-up", choices=("retained",), metavar="retained",
+                         help="Assert that the same chat retains prior context and unchanged rules. Otherwise use --rules.")
     task = prompt.add_mutually_exclusive_group(required=True)
     task.add_argument("--task", metavar="FILE", help="UTF-8 task file or - for stdin. Include all necessary changes.")
     task.add_argument("--task-ref", metavar="FILE", help="Existing relative input already readable by the runner.")

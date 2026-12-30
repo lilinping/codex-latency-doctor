@@ -48,9 +48,11 @@ Codex 半天没动静，是在等回复、跑工具、压缩上下文，还是�
 
 ```sh
 codex-latency-doctor prompt --rules rules.md --task first.md
-codex-latency-doctor prompt --follow-up --task change.md
+codex-latency-doctor prompt --follow-up retained --task change.md
 codex-latency-doctor --json prompt --compare --rules rules.md --task change.md
 ```
+
+仅当调用方已知原会话保留必要前文且规则未变时，才使用 `--follow-up retained`。裸参数会报错退出，不输出正文。状态未知、会话重置或规则变化时，用 `--rules` 传入最新规则和完整任务。
 
 前两条命令会输出私密正文，由调用方传入对话。工具不发送请求，也不保存或核实会话。新会话、无状态请求、规则丢失或交接不确定时用第一条，附上最新规则和完整的简短任务说明。只有原会话仍保留规则与必要上下文时才用第二条。变化放在固定前缀之后，保留新约束、决定和必要证据。
 
