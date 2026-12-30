@@ -6,7 +6,19 @@ Codex 半天没动静，是在等回复、跑工具、压缩上下文，还是�
 
 **一轮任务跑了二十分钟，下一次怎样少空等？** 请 Doctor 按本地记录找出最长的等待区间，区分工具执行、请求等待、上下文压缩和连接重试。先复用已完成的结果，只改一个影响因素，再用同类任务比较耗时。可从[实际案例](CASE-STUDY.zh-CN.md)开始。
 
-如果想看缓存是否有效，在同一批请求上用缓存输入 token 总数除以输入 token 总数。v0.11.0 不采集服务端缓存计数。缺少计数时只能说明减少了哪些重复输入。
+如果想看缓存是否有效，在同一批请求上用缓存输入 token 总数除以输入 token 总数。v0.12.0 不采集服务端缓存计数。缺少计数时只能说明减少了哪些重复输入。
+
+## 长任务按需读取代码
+
+从项目根目录只取下一步需要的定义。例如在本仓库运行
+
+```sh
+codex-latency-doctor focus skills/codex-latency-doctor/scripts/codex_latency_doctor/prompt.py reference
+```
+
+脚本可在 `focus` 前加 `--json`。仅在仍完整保留所选定义时，原命令末尾加 `--retained 上次的完整回执值`。路径、文件全部字节和符号顺序一致时只返回短确认。有变更就重新返回全部所选定义。压缩、截断、换对话或不确定时省略该选项重新取齐。单有回执无法证明上下文仍在。
+
+仅支持当前目录下不超过 1 MiB 的普通 UTF-8 .py 文件，用无软链的相对路径指定一个或多个唯一顶层函数或类。失败退出 2，不返回部分源码。依赖、调用方和最新作业回执单独核查，必要时直接检查原文件。输出可能含私有源码。Doctor 不执行或保存目标源码。返回量减少不能证明压缩次数或耗时下降。
 
 ## 第一次用，三步就够
 
@@ -18,7 +30,7 @@ Codex 半天没动静，是在等回复、跑工具、压缩上下文，还是�
 2. **看卡在哪。** 工具慢，就看原任务的输出。如果是断线，把那条聊天的本地链接交给 Doctor，问“刚才那一轮到底完成没有？”。
 3. **只接着做没完成的事。** 如果查不出写入或发布是否成功，先去原处核对，再决定要不要重试；已经完成就不用再做。
 
-### v0.11.0 能帮你判断什么？
+### v0.12.0 能帮你判断什么？
 
 | 遇到的问题 | 能查到什么 |
 | --- | --- |
@@ -38,7 +50,7 @@ Codex 半天没动静，是在等回复、跑工具、压缩上下文，还是�
 
 ### 输入缓存到底有没有命中？
 
-可以直接问 Doctor：**“这次重复发了什么？没有实际输入量和已缓存量，就说命中率未知。”** 复用上轮结果、查到历史对话，都不等于服务端命中缓存。v0.11.0 不采集服务端 `cached_input_tokens` 计数。
+可以直接问 Doctor：**“这次重复发了什么？没有实际输入量和已缓存量，就说命中率未知。”** 复用上轮结果、查到历史对话，都不等于服务端命中缓存。v0.12.0 不采集服务端 `cached_input_tokens` 计数。
 
 如果已有可比请求的用量记录，**输入 token 命中占比 = 已缓存输入总数 ÷ 输入总数**。分母包含已缓存部分，不取逐次百分比的平均值。还要看未缓存 token 的绝对数；冷启动、压缩后的第一轮、常规续作分开比较。缺少计数或总输入为零，结论都是**未知**，不是 0%。
 
@@ -69,7 +81,7 @@ python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py --version
 python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py reconnect THREAD_ID --hours 1
 ```
 
-Windows PowerShell 把 `python3` 换成 `py -3`。把 `THREAD_ID` 换成聊天 UUID 或本地 `codex://threads/UUID` 链接。使用插件时，直接运行已安装技能中 `scripts/doctor.py` 的绝对路径；独立 CLI 另查 `codex-latency-doctor --version`。v0.11.0 安装包和技能均显示 **turn-outcomes-v1**。单纯安装不会改动 Codex，也不会自动加速。
+Windows PowerShell 把 `python3` 换成 `py -3`。把 `THREAD_ID` 换成聊天 UUID 或本地 `codex://threads/UUID` 链接。使用插件时，直接运行已安装技能中 `scripts/doctor.py` 的绝对路径；独立 CLI 另查 `codex-latency-doctor --version`。v0.12.0 安装包和技能均显示 **turn-outcomes-v1**。单纯安装不会改动 Codex，也不会自动加速。
 
 **先看原轮结果，再决定要不要继续。** 命令只读这条对话的本地运行日志和轮次索引元数据，不读聊天正文、不联网、不改配置、不重启、不重放命令。需要结构化输出时，在子命令前加 `--json`，用 `--limit 25` 最多查 25 个受影响轮次。命令成功只表示扫描完成。
 
@@ -90,7 +102,7 @@ Windows PowerShell 把 `python3` 换成 `py -3`。把 `THREAD_ID` 换成聊天 U
 
 ## 安装教程
 
-推荐通过 Codex 插件市场安装技能，自动跟随本仓库的 `main` 分支。单独使用 CLI 时，下方命令安装已发布的 v0.11.0 wheel。
+推荐通过 Codex 插件市场安装技能，自动跟随本仓库的 `main` 分支。单独使用 CLI 时，下方命令安装已发布的 v0.12.0 wheel。
 
 支持 Windows 10/11、macOS 和 Linux。需要 Python 3.11 或以上版本。先核对版本。
 
@@ -118,10 +130,10 @@ $codex-latency-doctor:codex-latency-doctor 只读排查最近 24 小时的卡顿
 
 **从旧版迁移。** `$skill-installer` 安装的是一次性副本，安装地址中写 `main` 也一样。先执行上面的两条市场安装命令，在新聊天确认能选到新版，再把旧的 `skills/codex-latency-doctor` 文件夹移到 Codex 的 `skills` 目录之外作为备份。Codex 默认目录为用户主目录下的 `.codex`，自定义位置以 `CODEX_HOME` 为准。保存过旧目录绝对路径的提示词可改用上面的技能全名。
 
-**固定版本。** 需要固定在 v0.11.0 或使用尚无插件功能的 Codex 时，在聊天里运行下面的指令。此方式保留固定副本，技能名为 `$codex-latency-doctor`。
+**固定版本。** 需要固定在 v0.12.0 或使用尚无插件功能的 Codex 时，在聊天里运行下面的指令。此方式保留固定副本，技能名为 `$codex-latency-doctor`。
 
 ```text
-$skill-installer 请从 https://github.com/lilinping/codex-latency-doctor/tree/v0.11.0/skills/codex-latency-doctor 安装技能
+$skill-installer 请从 https://github.com/lilinping/codex-latency-doctor/tree/v0.12.0/skills/codex-latency-doctor 安装技能
 ```
 
 ### Windows PowerShell 安装 CLI
@@ -133,7 +145,7 @@ $skill-installer 请从 https://github.com/lilinping/codex-latency-doctor/tree/v
 ```powershell
 py -3 -m venv .venv
 $doctorPython = '.\.venv\Scripts\python.exe'
-& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.11.0/codex_latency_doctor-0.11.0-py3-none-any.whl'
+& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.12.0/codex_latency_doctor-0.12.0-py3-none-any.whl'
 & $doctorPython -m codex_latency_doctor --version
 & $doctorPython -m codex_latency_doctor audit --hours 24
 ```
@@ -145,7 +157,7 @@ $doctorPython = '.\.venv\Scripts\python.exe'
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.11.0/codex_latency_doctor-0.11.0-py3-none-any.whl'
+python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.12.0/codex_latency_doctor-0.12.0-py3-none-any.whl'
 codex-latency-doctor --version
 codex-latency-doctor audit --hours 24
 ```

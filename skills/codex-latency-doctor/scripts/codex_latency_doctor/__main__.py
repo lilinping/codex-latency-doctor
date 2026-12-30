@@ -51,6 +51,13 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--json", action="store_true", help="Output structured JSON without raw log text.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__} ({EVIDENCE_REVISION})")
     commands = parser.add_subparsers(dest="command", required=True)
+    focus = commands.add_parser("focus", allow_abbrev=False,
+                                help="Read complete Python definitions locally. Output may contain private source.")
+    focus.add_argument("file", help="Relative .py file below the current directory")
+    focus.add_argument("symbols", nargs="+", help="Unique top-level functions or classes")
+    focus.add_argument("--retained", metavar="RECEIPT",
+                       help="Only when the complete previous selection remains available. Omit after compaction.")
+
     prompt = commands.add_parser("prompt", allow_abbrev=False,
                                  help="Prepare private input locally or compare repeated text.",
                                  description="Print private prompt text unless --compare is set. No chat is opened or verified.")
@@ -205,6 +212,9 @@ def _print_comparison(report: dict) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = _arguments(argv)
+    if args.command == "focus":
+        from .focus import run
+        return run(args)
     if args.command == "prompt":
         from .prompt import run
         return run(args)

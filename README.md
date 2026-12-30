@@ -4,11 +4,23 @@
 
 When Codex goes quiet, find out whether it is waiting on a response, running a tool, compacting context, or retrying a connection. Doctor reads local evidence. Installing it does not speed up the model or change your settings. This is an independent [MIT-licensed project](LICENSE).
 
+## Read less during long coding tasks
+
+From the project root, request the definitions needed for the next decision. For example, in this repository:
+
+```sh
+codex-latency-doctor focus skills/codex-latency-doctor/scripts/codex_latency_doctor/prompt.py reference
+```
+
+Use `--json` before `focus` for scripts. To recheck while the complete selection is still available, append `--retained RECEIPT` using the final receipt from that read. The same file path, bytes and ordered names yield a short acknowledgement. Any change returns all requested definitions. After compaction, truncation, a new chat or uncertainty, omit the option to restore the selection. Never reuse a receipt alone as evidence of retained context.
+
+Choose one or more unique top-level Python functions or classes. Only ordinary UTF-8 .py files up to 1 MiB below the working directory are supported. Use relative paths without symlinks. Errors exit 2 without partial source. Read dependencies, callers and fresh job receipts separately. Fall back to direct inspection when necessary. Output may expose private source. No source is executed or stored by Doctor. Smaller local outputs do not prove fewer compactions or faster responses.
+
 ## When a single turn takes 20 minutes
 
 Ask Doctor to find the longest interval, separate tool execution from waiting, and identify work that already finished. Reuse that output before starting another run. [Compare similar turns](#compare-before-and-after-a-change) with the same task and model.
 
-For [input caching](#did-the-input-cache-help), divide total cached input tokens by total input tokens across the same requests. Missing counters or a zero denominator leave the rate unknown. Doctor v0.11.0 cannot infer provider cache hits from shorter prompts.
+For [input caching](#did-the-input-cache-help), divide total cached input tokens by total input tokens across the same requests. Missing counters or a zero denominator leave the rate unknown. Doctor v0.12.0 cannot infer provider cache hits from shorter prompts.
 
 ## First check in three steps
 
@@ -20,7 +32,7 @@ For [input caching](#did-the-input-cache-help), divide total cached input tokens
 2. **Read what the evidence says.** A slow tool points to the original job's output. For a disconnect, give Doctor the affected chat's local link and ask whether that same turn finished.
 3. **Resume only unfinished work.** If Doctor cannot tell whether a write or publish went through, check the original destination before you retry. If the job already finished, stop here.
 
-### What v0.11.0 helps you decide
+### What v0.12.0 helps you decide
 
 | Problem | What Doctor can tell you |
 | --- | --- |
@@ -40,7 +52,7 @@ For your own comparison, repeat the same read-only task with the same model, eff
 
 ### Did the input cache help?
 
-Ask Doctor: **“What did we repeat? If the actual input and cached-token counts are missing, say unknown.”** Reusing a prior result or finding an old chat is not the same as the provider reusing cached input. v0.11.0 does not collect the provider's `cached_input_tokens` counter.
+Ask Doctor: **“What did we repeat? If the actual input and cached-token counts are missing, say unknown.”** Reusing a prior result or finding an old chat is not the same as the provider reusing cached input. v0.12.0 does not collect the provider's `cached_input_tokens` counter.
 
 If you already have usage for comparable requests, calculate **cached share of input tokens** as **sum(cached input) / sum(total input)**, not the average of per-request percentages. Total input includes cached tokens. Report the uncached count as well. Separate cold starts, the first turn after compaction, and ordinary follow-ups. Missing counters or zero total input mean **unknown**, not 0%.
 
@@ -71,7 +83,7 @@ python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py --version
 python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py reconnect THREAD_ID --hours 1
 ```
 
-In PowerShell replace `python3` with `py -3`. Replace `THREAD_ID` with the chat UUID or its local `codex://threads/UUID` link. For a managed skill, run **its** `scripts/doctor.py` by absolute path. For the CLI check `codex-latency-doctor --version` separately. The v0.11.0 CLI and skill report **turn-outcomes-v1**. Installation alone does not change Codex or speed up tasks.
+In PowerShell replace `python3` with `py -3`. Replace `THREAD_ID` with the chat UUID or its local `codex://threads/UUID` link. For a managed skill, run **its** `scripts/doctor.py` by absolute path. For the CLI check `codex-latency-doctor --version` separately. The v0.12.0 CLI and skill report **turn-outcomes-v1**. Installation alone does not change Codex or speed up tasks.
 
 **Read the result before retrying.** This check reads one chat's local runtime logs and terminal index metadata, not its transcript. No account, network probe, config change, restart or command replay. `--json` goes before the command; `--limit 25` includes up to 25 affected turns. A successful command means the scan ran, not that a stream recovered.
 
@@ -92,7 +104,7 @@ After a capacity error, check the original receipt before retrying. For an offli
 
 ## Install
 
-The recommended skill installation follows this repository's `main` branch. The standalone CLI commands below install the published v0.11.0 wheel.
+The recommended skill installation follows this repository's `main` branch. The standalone CLI commands below install the published v0.12.0 wheel.
 
 Requires Python 3.11+ on Windows 10/11, macOS, or Linux. Check `py -3 --version` in PowerShell or `python3 --version` on macOS and Linux. If Windows has no `py` launcher, check `python --version` and use `python` in the virtual environment setup below. If you have several versions, you can select one explicitly, for example `py -3.12` or `python3.12`. Open a fresh terminal after installing Python. [Python downloads](https://www.python.org/downloads/)
 
@@ -115,10 +127,10 @@ $codex-latency-doctor:codex-latency-doctor Investigate long pauses over the last
 
 **Migrating a previous installation.** `$skill-installer` copies a snapshot, even when its URL contains `main`. Run the two marketplace commands above and verify that the managed skill appears in a new chat. Then move the old `skills/codex-latency-doctor` folder outside the Codex `skills` directory as a backup. The default Codex home is `.codex` under your user home, unless `CODEX_HOME` points elsewhere. Update saved prompts that point directly at the old folder to use the full skill name above.
 
-**Fixed version.** For a deliberate pin or a client without plugin support, use the command below in Codex. This copy stays on v0.11.0 and appears as `$codex-latency-doctor`.
+**Fixed version.** For a deliberate pin or a client without plugin support, use the command below in Codex. This copy stays on v0.12.0 and appears as `$codex-latency-doctor`.
 
 ```text
-$skill-installer Install https://github.com/lilinping/codex-latency-doctor/tree/v0.11.0/skills/codex-latency-doctor
+$skill-installer Install https://github.com/lilinping/codex-latency-doctor/tree/v0.12.0/skills/codex-latency-doctor
 ```
 
 ### Install the CLI in Windows PowerShell
@@ -130,7 +142,7 @@ For Codex running inside WSL, follow the Linux steps inside that WSL distributio
 ```powershell
 py -3 -m venv .venv
 $doctorPython = '.\.venv\Scripts\python.exe'
-& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.11.0/codex_latency_doctor-0.11.0-py3-none-any.whl'
+& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.12.0/codex_latency_doctor-0.12.0-py3-none-any.whl'
 & $doctorPython -m codex_latency_doctor --version
 & $doctorPython -m codex_latency_doctor audit --hours 24
 ```
@@ -142,7 +154,7 @@ Calling the virtual environment's Python executable directly avoids activating t
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.11.0/codex_latency_doctor-0.11.0-py3-none-any.whl'
+python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.12.0/codex_latency_doctor-0.12.0-py3-none-any.whl'
 codex-latency-doctor --version
 codex-latency-doctor audit --hours 24
 ```
