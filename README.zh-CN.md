@@ -6,7 +6,7 @@ Codex 半天没动静，是在等回复、跑工具、压缩上下文，还是�
 
 **一轮任务跑了二十分钟，下一次怎样少空等？** 请 Doctor 按本地记录找出最长的等待区间，区分工具执行、请求等待、上下文压缩和连接重试。先复用已完成的结果，只改一个影响因素，再用同类任务比较耗时。可从[实际案例](CASE-STUDY.zh-CN.md)开始。
 
-如果想看缓存是否有效，在同一批请求上用缓存输入 token 总数除以输入 token 总数。v0.10.0 不采集服务端缓存计数。缺少计数时只能说明减少了哪些重复输入。
+如果想看缓存是否有效，在同一批请求上用缓存输入 token 总数除以输入 token 总数。v0.11.0 不采集服务端缓存计数。缺少计数时只能说明减少了哪些重复输入。
 
 ## 第一次用，三步就够
 
@@ -18,7 +18,7 @@ Codex 半天没动静，是在等回复、跑工具、压缩上下文，还是�
 2. **看卡在哪。** 工具慢，就看原任务的输出。如果是断线，把那条聊天的本地链接交给 Doctor，问“刚才那一轮到底完成没有？”。
 3. **只接着做没完成的事。** 如果查不出写入或发布是否成功，先去原处核对，再决定要不要重试；已经完成就不用再做。
 
-### v0.10.0 能帮你判断什么？
+### v0.11.0 能帮你判断什么？
 
 | 遇到的问题 | 能查到什么 |
 | --- | --- |
@@ -38,14 +38,25 @@ Codex 半天没动静，是在等回复、跑工具、压缩上下文，还是�
 
 ### 输入缓存到底有没有命中？
 
-可以直接问 Doctor：**“这次重复发了什么？没有实际输入量和已缓存量，就说命中率未知。”** 复用上轮结果、查到历史对话，都不等于服务端命中缓存。v0.10.0 不采集服务端 `cached_input_tokens` 计数。
+可以直接问 Doctor：**“这次重复发了什么？没有实际输入量和已缓存量，就说命中率未知。”** 复用上轮结果、查到历史对话，都不等于服务端命中缓存。v0.11.0 不采集服务端 `cached_input_tokens` 计数。
 
 如果已有可比请求的用量记录，**输入 token 命中占比 = 已缓存输入总数 ÷ 输入总数**。分母包含已缓存部分，不取逐次百分比的平均值。还要看未缓存 token 的绝对数；冷启动、压缩后的第一轮、常规续作分开比较。缺少计数或总输入为零，结论都是**未知**，不是 0%。
 
-| 离线证据（不是已发布功能） | 结果 | 能说明什么 |
-| --- | --- | --- |
-| 减少重复输入的候选改动，基于 v0.9.0；合成首轮加两次续作，15 项测试通过 | 三轮输入文本合计 862 → 453 字节，少 409 字节（47.4%） | 这个样例需要发送的文字更少。尚未合入；没调用服务端，没测到缓存命中、提速或省钱。 |
-| 缓存计量候选，13 组用例中的一个合成样例 | 500 个输入 token 中，200 个已缓存、300 个未缓存，命中占比 40% | 验证的是算法，不是命中率提升了 40%。 |
+### 固定规则只发一次
+
+准备三个 UTF-8 文件。把可信固定规则放入 `rules.md`，首轮目标与必要上下文放入 `first.md`，完整变更放入 `change.md`。普通聊天直接补充变化即可。
+
+```sh
+codex-latency-doctor prompt --rules rules.md --task first.md
+codex-latency-doctor prompt --follow-up --task change.md
+codex-latency-doctor --json prompt --compare --rules rules.md --task change.md
+```
+
+前两条命令会输出私密正文，由调用方传入对话。工具不发送请求，也不保存或核实会话。新会话、无状态请求、规则丢失或交接不确定时用第一条，附上最新规则和完整的简短任务说明。只有原会话仍保留规则与必要上下文时才用第二条。变化放在固定前缀之后，保留新约束、决定和必要证据。
+
+第三条只输出计数。若规则为 `Keep tests`，变更为 `Fix typo`，文件末尾均无换行，重发规则与仅发变更分别为 **20 和 8 个 UTF-8 字节**。前者含两个换行，不计 JSON 封装。服务端命中率、费用和耗时变化仍未知。
+
+`--task -` 从标准输入读取。每份文本最多 1 MiB，去除 BOM，统一为 LF。仅在执行端本来就会从相同目录读取同一版本文件时使用 `--task-ref 文件相对路径`。引用会包含路径，后续读取不计入字节差。未加 `--compare` 时，全局 `--json` 会输出含可信规则和用户任务的消息正文，避免记录私密输出。
 
 ## 还在重连，或者用完没感觉变快？
 
@@ -56,7 +67,7 @@ python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py --version
 python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py reconnect THREAD_ID --hours 1
 ```
 
-Windows PowerShell 把 `python3` 换成 `py -3`。把 `THREAD_ID` 换成聊天 UUID 或本地 `codex://threads/UUID` 链接。使用插件时，直接运行已安装技能中 `scripts/doctor.py` 的绝对路径；独立 CLI 另查 `codex-latency-doctor --version`。v0.10.0 安装包和技能均显示 **turn-outcomes-v1**。单纯安装不会改动 Codex，也不会自动加速。
+Windows PowerShell 把 `python3` 换成 `py -3`。把 `THREAD_ID` 换成聊天 UUID 或本地 `codex://threads/UUID` 链接。使用插件时，直接运行已安装技能中 `scripts/doctor.py` 的绝对路径；独立 CLI 另查 `codex-latency-doctor --version`。v0.11.0 安装包和技能均显示 **turn-outcomes-v1**。单纯安装不会改动 Codex，也不会自动加速。
 
 **先看原轮结果，再决定要不要继续。** 命令只读这条对话的本地运行日志和轮次索引元数据，不读聊天正文、不联网、不改配置、不重启、不重放命令。需要结构化输出时，在子命令前加 `--json`，用 `--limit 25` 最多查 25 个受影响轮次。命令成功只表示扫描完成。
 
@@ -77,7 +88,7 @@ Windows PowerShell 把 `python3` 换成 `py -3`。把 `THREAD_ID` 换成聊天 U
 
 ## 安装教程
 
-推荐通过 Codex 插件市场安装技能，自动跟随本仓库的 `main` 分支。单独使用 CLI 时，下方命令安装已发布的 v0.10.0 wheel。
+推荐通过 Codex 插件市场安装技能，自动跟随本仓库的 `main` 分支。单独使用 CLI 时，下方命令安装已发布的 v0.11.0 wheel。
 
 支持 Windows 10/11、macOS 和 Linux。需要 Python 3.11 或以上版本。先核对版本。
 
@@ -105,10 +116,10 @@ $codex-latency-doctor:codex-latency-doctor 只读排查最近 24 小时的卡顿
 
 **从旧版迁移。** `$skill-installer` 安装的是一次性副本，安装地址中写 `main` 也一样。先执行上面的两条市场安装命令，在新聊天确认能选到新版，再把旧的 `skills/codex-latency-doctor` 文件夹移到 Codex 的 `skills` 目录之外作为备份。Codex 默认目录为用户主目录下的 `.codex`，自定义位置以 `CODEX_HOME` 为准。保存过旧目录绝对路径的提示词可改用上面的技能全名。
 
-**固定版本。** 需要固定在 v0.10.0 或使用尚无插件功能的 Codex 时，在聊天里运行下面的指令。此方式保留固定副本，技能名为 `$codex-latency-doctor`。
+**固定版本。** 需要固定在 v0.11.0 或使用尚无插件功能的 Codex 时，在聊天里运行下面的指令。此方式保留固定副本，技能名为 `$codex-latency-doctor`。
 
 ```text
-$skill-installer 请从 https://github.com/lilinping/codex-latency-doctor/tree/v0.10.0/skills/codex-latency-doctor 安装技能
+$skill-installer 请从 https://github.com/lilinping/codex-latency-doctor/tree/v0.11.0/skills/codex-latency-doctor 安装技能
 ```
 
 ### Windows PowerShell 安装 CLI
@@ -120,7 +131,7 @@ $skill-installer 请从 https://github.com/lilinping/codex-latency-doctor/tree/v
 ```powershell
 py -3 -m venv .venv
 $doctorPython = '.\.venv\Scripts\python.exe'
-& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.10.0/codex_latency_doctor-0.10.0-py3-none-any.whl'
+& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.11.0/codex_latency_doctor-0.11.0-py3-none-any.whl'
 & $doctorPython -m codex_latency_doctor --version
 & $doctorPython -m codex_latency_doctor audit --hours 24
 ```
@@ -132,7 +143,7 @@ $doctorPython = '.\.venv\Scripts\python.exe'
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.10.0/codex_latency_doctor-0.10.0-py3-none-any.whl'
+python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.11.0/codex_latency_doctor-0.11.0-py3-none-any.whl'
 codex-latency-doctor --version
 codex-latency-doctor audit --hours 24
 ```

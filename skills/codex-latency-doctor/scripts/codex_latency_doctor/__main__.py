@@ -51,6 +51,18 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--json", action="store_true", help="Output structured JSON without raw log text.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__} ({EVIDENCE_REVISION})")
     commands = parser.add_subparsers(dest="command", required=True)
+    prompt = commands.add_parser("prompt", allow_abbrev=False,
+                                 help="Prepare private input locally or compare repeated text.",
+                                 description="Print private prompt text unless --compare is set. No chat is opened or verified.")
+    context = prompt.add_mutually_exclusive_group(required=True)
+    context.add_argument("--rules", metavar="FILE", help="Trusted fixed instructions for a new or reset chat.")
+    context.add_argument("--follow-up", action="store_true",
+                         help="Only for a continuing chat that retains all required rules and context.")
+    task = prompt.add_mutually_exclusive_group(required=True)
+    task.add_argument("--task", metavar="FILE", help="UTF-8 task file or - for stdin. Include all necessary changes.")
+    task.add_argument("--task-ref", metavar="FILE", help="Existing relative input already readable by the runner.")
+    prompt.add_argument("--compare", action="store_true", help="With --rules, print only local UTF-8 byte counts.")
+
     audit = commands.add_parser("audit", help="Read configuration, recent logs, and macOS power state.")
     audit.add_argument("--hours", type=_bounded(1, 168), default=24)
 
@@ -110,7 +122,10 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     commands.add_parser("backups", help="List rollback backup IDs matching the current configuration without writing files.")
     restore = commands.add_parser("rollback", help="Restore an unchanged applied configuration from its backup.")
     restore.add_argument("backup_id")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.command == "prompt" and args.compare and args.follow_up:
+        prompt.error("--compare requires --rules to measure the original prefix")
+    return args
 
 
 def _print_report(report: dict, level: int = 0) -> None:
@@ -190,6 +205,9 @@ def _print_comparison(report: dict) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = _arguments(argv)
+    if args.command == "prompt":
+        from .prompt import run
+        return run(args)
     codex_home = args.codex_home or Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     codex_home = codex_home.expanduser()
     exit_code = 0

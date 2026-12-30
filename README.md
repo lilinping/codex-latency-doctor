@@ -8,7 +8,7 @@ When Codex goes quiet, find out whether it is waiting on a response, running a t
 
 Ask Doctor to find the longest interval, separate tool execution from waiting, and identify work that already finished. Reuse that output before starting another run. [Compare similar turns](#compare-before-and-after-a-change) with the same task and model.
 
-For [input caching](#did-the-input-cache-help), divide total cached input tokens by total input tokens across the same requests. Missing counters or a zero denominator leave the rate unknown. Doctor v0.10.0 cannot infer provider cache hits from shorter prompts.
+For [input caching](#did-the-input-cache-help), divide total cached input tokens by total input tokens across the same requests. Missing counters or a zero denominator leave the rate unknown. Doctor v0.11.0 cannot infer provider cache hits from shorter prompts.
 
 ## First check in three steps
 
@@ -20,7 +20,7 @@ For [input caching](#did-the-input-cache-help), divide total cached input tokens
 2. **Read what the evidence says.** A slow tool points to the original job's output. For a disconnect, give Doctor the affected chat's local link and ask whether that same turn finished.
 3. **Resume only unfinished work.** If Doctor cannot tell whether a write or publish went through, check the original destination before you retry. If the job already finished, stop here.
 
-### What v0.10.0 helps you decide
+### What v0.11.0 helps you decide
 
 | Problem | What Doctor can tell you |
 | --- | --- |
@@ -40,14 +40,25 @@ For your own comparison, repeat the same read-only task with the same model, eff
 
 ### Did the input cache help?
 
-Ask Doctor: **“What did we repeat? If the actual input and cached-token counts are missing, say unknown.”** Reusing a prior result or finding an old chat is not the same as the provider reusing cached input. v0.10.0 does not collect the provider's `cached_input_tokens` counter.
+Ask Doctor: **“What did we repeat? If the actual input and cached-token counts are missing, say unknown.”** Reusing a prior result or finding an old chat is not the same as the provider reusing cached input. v0.11.0 does not collect the provider's `cached_input_tokens` counter.
 
 If you already have usage for comparable requests, calculate **cached share of input tokens** as **sum(cached input) / sum(total input)**, not the average of per-request percentages. Total input includes cached tokens. Report the uncached count as well. Separate cold starts, the first turn after compaction, and ordinary follow-ups. Missing counters or zero total input mean **unknown**, not 0%.
 
-| Offline evidence (not a shipped feature) | Result | Meaning |
-| --- | --- | --- |
-| Repeated-input candidate, based on v0.9.0; one synthetic initial message plus two continuations, 15 tests passed | 862 → 453 input-text bytes (409 fewer; 47.4%) | Less text would be sent in this example. Not yet merged; no provider call or measured cache hit, speedup or cost saving. |
-| Cache-accounting candidate, synthetic example from a 13-case suite | 500 input tokens: 200 cached, 300 uncached → 40% cached | Checks the calculation, not an increase in cache use. |
+### Send stable rules once
+
+Create three UTF-8 files. Keep trusted instructions in `rules.md`, the initial goal and required context in `first.md`, and the complete change in `change.md`. In an existing chat you can simply type the change.
+
+```sh
+codex-latency-doctor prompt --rules rules.md --task first.md
+codex-latency-doctor prompt --follow-up --task change.md
+codex-latency-doctor --json prompt --compare --rules rules.md --task change.md
+```
+
+The first two commands **print private content** for your runner. They never send it or save a session. Use the first form for a new chat, a stateless request, or missing context. Use the second only when your runner retains the conversation **and** the rules. Include new constraints, decisions and required evidence. After a reset or uncertain handoff, restore the current rules and a short, complete task brief. Keep changing data after the stable prefix.
+
+The last command prints counts only. It compares resending the rules with sending the same change alone. For files containing exactly `Keep tests` and `Fix typo` without trailing newlines, that is **20 → 8 UTF-8 bytes**, including the two LF separators in the first form. Counts exclude JSON overhead. This measures local text only. Provider cache hits, costs and latency remain unknown.
+
+Use `--task -` for UTF-8 stdin (1 MiB per text input, BOM removed, LF normalized). Use `--task-ref FILE` instead only when the runner already reads that project-relative file from the same directory and version. A reference includes its path and does not measure later file reads. Without `--compare`, global `--json` emits message input with trusted rules as developer and task as user. Keep private output out of logs.
 
 ## Reconnecting, or no noticeable improvement?
 
@@ -58,7 +69,7 @@ python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py --version
 python3 -E -S -B skills/codex-latency-doctor/scripts/doctor.py reconnect THREAD_ID --hours 1
 ```
 
-In PowerShell replace `python3` with `py -3`. Replace `THREAD_ID` with the chat UUID or its local `codex://threads/UUID` link. For a managed skill, run **its** `scripts/doctor.py` by absolute path. For the CLI check `codex-latency-doctor --version` separately. The v0.10.0 CLI and skill report **turn-outcomes-v1**. Installation alone does not change Codex or speed up tasks.
+In PowerShell replace `python3` with `py -3`. Replace `THREAD_ID` with the chat UUID or its local `codex://threads/UUID` link. For a managed skill, run **its** `scripts/doctor.py` by absolute path. For the CLI check `codex-latency-doctor --version` separately. The v0.11.0 CLI and skill report **turn-outcomes-v1**. Installation alone does not change Codex or speed up tasks.
 
 **Read the result before retrying.** This check reads one chat's local runtime logs and terminal index metadata, not its transcript. No account, network probe, config change, restart or command replay. `--json` goes before the command; `--limit 25` includes up to 25 affected turns. A successful command means the scan ran, not that a stream recovered.
 
@@ -79,7 +90,7 @@ After a capacity error, check the original receipt before retrying. For an offli
 
 ## Install
 
-The recommended skill installation follows this repository's `main` branch. The standalone CLI commands below install the published v0.10.0 wheel.
+The recommended skill installation follows this repository's `main` branch. The standalone CLI commands below install the published v0.11.0 wheel.
 
 Requires Python 3.11+ on Windows 10/11, macOS, or Linux. Check `py -3 --version` in PowerShell or `python3 --version` on macOS and Linux. If Windows has no `py` launcher, check `python --version` and use `python` in the virtual environment setup below. If you have several versions, you can select one explicitly, for example `py -3.12` or `python3.12`. Open a fresh terminal after installing Python. [Python downloads](https://www.python.org/downloads/)
 
@@ -102,10 +113,10 @@ $codex-latency-doctor:codex-latency-doctor Investigate long pauses over the last
 
 **Migrating a previous installation.** `$skill-installer` copies a snapshot, even when its URL contains `main`. Run the two marketplace commands above and verify that the managed skill appears in a new chat. Then move the old `skills/codex-latency-doctor` folder outside the Codex `skills` directory as a backup. The default Codex home is `.codex` under your user home, unless `CODEX_HOME` points elsewhere. Update saved prompts that point directly at the old folder to use the full skill name above.
 
-**Fixed version.** For a deliberate pin or a client without plugin support, use the command below in Codex. This copy stays on v0.10.0 and appears as `$codex-latency-doctor`.
+**Fixed version.** For a deliberate pin or a client without plugin support, use the command below in Codex. This copy stays on v0.11.0 and appears as `$codex-latency-doctor`.
 
 ```text
-$skill-installer Install https://github.com/lilinping/codex-latency-doctor/tree/v0.10.0/skills/codex-latency-doctor
+$skill-installer Install https://github.com/lilinping/codex-latency-doctor/tree/v0.11.0/skills/codex-latency-doctor
 ```
 
 ### Install the CLI in Windows PowerShell
@@ -117,7 +128,7 @@ For Codex running inside WSL, follow the Linux steps inside that WSL distributio
 ```powershell
 py -3 -m venv .venv
 $doctorPython = '.\.venv\Scripts\python.exe'
-& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.10.0/codex_latency_doctor-0.10.0-py3-none-any.whl'
+& $doctorPython -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.11.0/codex_latency_doctor-0.11.0-py3-none-any.whl'
 & $doctorPython -m codex_latency_doctor --version
 & $doctorPython -m codex_latency_doctor audit --hours 24
 ```
@@ -129,7 +140,7 @@ Calling the virtual environment's Python executable directly avoids activating t
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.10.0/codex_latency_doctor-0.10.0-py3-none-any.whl'
+python -m pip install 'https://github.com/lilinping/codex-latency-doctor/releases/download/v0.11.0/codex_latency_doctor-0.11.0-py3-none-any.whl'
 codex-latency-doctor --version
 codex-latency-doctor audit --hours 24
 ```
