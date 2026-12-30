@@ -72,3 +72,27 @@ class FocusTests(unittest.TestCase):
             self.path.write_bytes(b"")
             with self.assertRaises(ValueError):
                 select(self.path, ["run"], None)
+
+    def test_parenthesized_decorator_and_recovery(self):
+        source = "@(\n   decorator\n)\ndef wanted():\n    return 3\n"
+        self.path.write_bytes(source.replace("\n", "\r\n").encode())
+        args = ["sample.py", "wanted"]
+        first = self.call(*args)
+        self.assertEqual(first["definitions"], [
+            dict(symbol="wanted", start=1, end=5, source=source)])
+        again = self.call(*args, "--retained", first["receipt"])
+        self.assertEqual(again["status"], "retained")
+        self.assertEqual(self.call(*args), first)
+        self.path.write_text(source.replace("decorator", "other"))
+        changed = self.call(*args, "--retained", first["receipt"])
+        self.assertEqual(changed["definitions"][0]["source"], source.replace("decorator", "other"))
+
+    def test_stacked_decorators_and_neighbors(self):
+        before = "@previous\ndef prev(): pass\n"
+        wanted = ("@(\n   outer\n)\n# between\n@other(\nleft\n@ right\n)\n"
+                  "@(\n   inner\n)\nasync def wanted():\n    return 3\n")
+        after = "@(\n    following\n)\nclass Next: pass\n"
+        self.path.write_text(before + wanted + after)
+        result = self.call("sample.py", "Next", "wanted", "prev")
+        self.assertEqual([b["source"] for b in result["definitions"]], [after, wanted, before])
+        self.assertEqual(result["definitions"][1]["start"], 3)
