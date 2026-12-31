@@ -189,9 +189,60 @@ Use actual per-request counters from the same workload. Divide **total cached in
 
 Doctor v0.12.1 does not collect provider `cached_input_tokens` or billing records. Confirm actual charges against the relevant account's usage and invoice for the same period. A smaller prompt, a local reuse receipt or a cache percentage alone cannot establish a saving.
 
+<a id="cache-history"></a>
+
+### Cache history on one machine
+
+**What changed since we started comparing weeks?** In the original seven-day baseline ending Dec 7, 2026, the cache covered **95.6256%** of input tokens (4,168 of 4,556 turns measured). The next week it covered **95.9094%** (3,858/4,017). At 22:00 on Dec 31, about 24 days and 8 hours after the baseline closed, the latest seven days reached **96.6427%** (6,300/6,537). That is **+1.0171 percentage points** across measured turns. The tasks changed, so this trend alone cannot tell you how much time or money Doctor saved.
+
+For the same three windows, uncached input averaged 58,155, 28,549 and 40,242 tokens per measured turn. To reproduce this number, subtract cached input from total input and divide by measured turns. A hit rate can rise even while the average uncached input goes up, as it did between the second and third windows.
+
+The earliest measurable seven days (Aug 11–17, 2026) had a **97.2687%** hit rate, with counters for only 20/36 turns. In the seven days ending Dec 31 at 22:00 it was **96.6427%** (6,300/6,537 turns, -0.6260 percentage points).
+
+The rate fell three weeks in a row from 97.6342% (week of Nov 2) to 95.4489% (Nov 23). It recovered to 97.0706% (Dec 14), then fell to 96.2273% (Dec 21), 0.7783 percentage points above Nov 23.
+
+Weeks use turn completion dates in 2026 (UTC+8). Divide summed cached input by summed input for turns with validated counters. Missing or unverifiable counts are excluded. A dash indicates no measurement. Differences use unrounded rates. The first measurement on Aug 11 was 142 calendar days before Dec 31.
+
+| Window | Measured/closed turns | Cached / total input tokens | Hit rate |
+| --- | ---: | ---: | ---: |
+| 08-10 – 08-16 | 20/36 | 172,005,760 / 176,835,686 | 97.2687% |
+| 08-17 – 08-23 | 0/96 | — | — |
+| 08-24 – 08-30 | 0/259 | — | — |
+| 08-31 – 09-06 | 13/267 | 32,634,624 / 34,155,041 | 95.5485% |
+| 09-07 – 09-13 | 0/71 | — | — |
+| 09-14 – 09-20 | 2/65 | 2,679,936 / 2,977,525 | 90.0055% |
+| 09-21 – 09-27 | 0/21 | — | — |
+| 09-28 – 10-04 | 731/875 | 27,202,816 / 36,526,266 | 74.4747% |
+| 10-05 – 10-11 | 3,407/3,497 | 1,599,673,088 / 1,691,445,997 | 94.5743% |
+| 10-12 – 10-18 | 3,156/3,251 | 3,011,517,952 / 3,145,322,762 | 95.7459% |
+| 10-19 – 10-25 | 1,829/1,973 | 2,553,105,920 / 2,631,147,964 | 97.0339% |
+| 10-26 – 11-01 | 2,062/2,169 | 4,299,903,360 / 4,408,999,054 | 97.5256% |
+| 11-02 – 11-08 | 2,110/2,206 | 3,302,058,880 / 3,382,072,330 | 97.6342% |
+| 11-09 – 11-15 | 1,695/1,758 | 3,121,565,296 / 3,201,537,528 | 97.5021% |
+| 11-16 – 11-22 | 2,011/2,078 | 3,517,523,328 / 3,630,082,231 | 96.8993% |
+| 11-23 – 11-29 | 2,375/2,704 | 3,560,415,104 / 3,730,177,955 | 95.4489% |
+| 11-30 – 12-06 | 4,207/4,597 | 5,267,415,808 / 5,507,542,984 | 95.6400% |
+| 12-07 – 12-13 | 3,787/3,951 | 2,755,782,016 / 2,875,040,210 | 95.8519% |
+| 12-14 – 12-20 | 3,030/3,270 | 2,335,936,909 / 2,406,430,796 | 97.0706% |
+| 12-21 – 12-27 | 5,466/5,829 | 4,979,305,971 / 5,174,526,181 | 96.2273% |
+| 12-28 00:00 – 12-31 22:00 * | 3,572/3,699 | 4,288,877,106 / 4,423,310,877 | 96.9608% |
+
+\* Partial week. The separate seven-day windows below exclude the end instant. The original before/after change was +0.2838 percentage points. These windows overlap the weekly table. Do not add them.
+
+| Window | Measured/closed turns | Cached / total input tokens | Hit rate |
+| --- | ---: | ---: | ---: |
+| 08-11 00:00:00 – 08-18 00:00:00 | 20/36 | 172,005,760 / 176,835,686 | 97.2687% |
+| 11-30 14:09:07 – 12-07 14:09:07 | 4,168/4,556 | 5,298,740,224 / 5,541,131,552 | 95.6256% |
+| 12-07 14:09:07 – 12-14 14:09:07 | 3,858/4,017 | 2,582,386,944 / 2,692,528,702 | 95.9094% |
+| 12-24 22:00:00 – 12-31 22:00:00 | 6,300/6,537 | 7,297,951,905 / 7,551,475,489 | 96.6427% |
+
+Workload and coverage varied. To assess a change, compare uncached input and elapsed time for equally successful runs of the same task.
+
 <a id="measurements"></a>
 
 ### What changed on a real handoff task?
+
+**Dec 30 matched task.** The comparison below isolates follow-up choices within each batch. It cannot explain the historical trend.
 
 We used the same 16 answers for two comparisons. **Within each batch** we varied how much text the user sent on a follow-up. **Across batches** we compared connection methods. Each comparison answers a different question.
 

@@ -1,8 +1,10 @@
 # Codex Doctor
 
-**Codex Doctor is a local performance tuning skill for Codex.** It helps you find out why a turn took 20 minutes, cut avoidable waits, reduce frequent context compaction and improve prompt cache hit rates.
+**A Codex turn can take 20 minutes, with long stretches of waiting between updates.** Codex Doctor is a local performance tuning skill for developers. It pinpoints time lost to reconnects, helps you adjust when Codex compacts context and shows how to structure follow-ups for better prompt cache hit rates.
 
 [简体中文](README.zh-CN.md) · [Install](#install) · [Full guide](GUIDE.md) · [Benchmark details](GUIDE.md#measurements) · [Offline demo](GUIDE.md#reproduce-the-timing-example-offline)
+
+[Check one slow conversation](GUIDE.md#review-one-slow-chat) to see how much time went into requests and how much went into tools. In [one Mac case](CASE-STUDY.zh-CN.md#排查证据) (Chinese), the tools finished quickly, so the developer could focus on request latency. [Try the timing example](examples/pause.py) offline.
 
 <a id="what-v0120-helps-you-decide"></a>
 
@@ -13,21 +15,35 @@
 | **A single turn takes 20 minutes with long stretches of no visible progress.** | See how much time went into waiting for responses, retrying connections, running tools and compacting context. Find the delay worth fixing first. |
 | **Codex pauses to compact context every few messages.** | Check when and how often compaction runs. If it starts too early, adjust the threshold with your approval to reduce interruptions. |
 | **The same project instructions accompany every request, yet cache hits are low.** | Keep fixed instructions first and changing details last so more requests share a cacheable prefix. When the chat still retains the instructions, send just the change. |
-| **Codex keeps reconnecting.** | Distinguish a dropped connection from an overloaded service or an exhausted quota. Compare direct and proxy connections and check whether the original turn finished before retrying. |
+| **Codex keeps reconnecting.** | Look for signs of a dropped connection, service overload or a quota limit. Compare direct and proxy connections. Check how the original turn ended before retrying. Doctor cannot raise a quota. |
 | **Codex stalls on the same tool at startup.** | Identify the failing tool, disable it if you no longer need it and verify that Codex starts correctly. |
 | **Instructions from another project keep surfacing in new chats.** | Check whether Codex loads shared memories automatically. Turn off automatic loading for new chats while keeping existing memories and history. |
 
 Preview settings before applying them. Doctor backs up the original configuration so you can restore it. Compare waits, retries and compactions on similar workloads to see what changed.
 
-[In one Mac case](CASE-STUDY.zh-CN.md#排查证据) (Chinese), Codex went quiet for about 23 minutes. About 22 minutes went into waiting for responses to start. Tools ran for under 10 seconds in total. That made request latency the first thing to investigate.
+In the Mac case, Codex produced no text for about 23 minutes. About 22 minutes went into waiting for responses to start. Tools ran for under 10 seconds in total.
+
+**Before rerunning a command that writes a file**, open the file and check its contents. Even a completed turn in Doctor’s report leaves the outcome of that write unverified.
 
 [Repeated file or image reads after recovery](GUIDE.md#repeated-file-or-image-reads-after-recovery) · [Try the repeat-read demo](GUIDE.md#see-when-doctor-skips-a-repeat-read) · [Read code on demand](GUIDE.md#read-less-during-long-coding-tasks)
+
+## Cache history on one machine
+
+In the original seven-day baseline ending Dec 7, 2026, the cache covered **95.6256%** of input tokens (4,168 of 4,556 turns measured). The next week it covered **95.9094%** (3,858/4,017). At 22:00 on Dec 31, about 24 days and 8 hours after the baseline closed, the latest seven days reached **96.6427%** (6,300/6,537). That is **+1.0171 percentage points** across measured turns. The tasks changed, so this trend alone cannot tell you how much time or money Doctor saved.
+
+The earliest measurable seven days (Aug 11–17, 2026) had a **97.2687%** hit rate, with counters for only 20/36 turns. The Dec 31 figure was 0.6260 percentage points below that limited first reading.
+
+The rate fell three weeks in a row from 97.6342% (week of Nov 2) to 95.4489% (Nov 23). It recovered to 97.0706% (Dec 14), then fell to 96.2273% (Dec 21), 0.7783 percentage points above Nov 23.
+
+Workload and coverage varied. To assess a change, compare uncached input and elapsed time for equally successful runs of the same task. [Weekly counts and denominators](GUIDE.md#cache-history)
 
 <a id="before-and-after-what-did-users-actually-gain"></a>
 <a id="send-stable-rules-once"></a>
 <a id="did-the-input-cache-help"></a>
 
 ## How much did the prompt cache hit rate improve?
+
+**Dec 30 matched task.** The comparison below isolates follow-up choices within each batch. It cannot explain the historical trend.
 
 We asked Codex to check six records in a handoff, then narrowed the request to five. The chat still had the original rules, so Doctor could prepare just the change. Each method ran twice per batch. All eight follow-ups returned correct answers.
 
