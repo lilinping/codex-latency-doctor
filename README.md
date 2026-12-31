@@ -1,31 +1,38 @@
 # Codex Doctor
 
-**A Codex turn can take 20 minutes, with long stretches of waiting between updates.** Codex Doctor is a local performance tuning skill for developers. It pinpoints time lost to reconnects, helps you adjust when Codex compacts context and shows how to structure follow-ups for better prompt cache hit rates.
+**A single Codex turn can take tens of minutes. How much of that time do you spend waiting for anything to happen?** Codex Doctor helps developers use local session logs to diagnose repeated reconnects, reduce unnecessary context compaction and improve cache reuse by sending less duplicate input. Preview each change, compare similar tasks afterward and restore your settings if it doesn’t help.
+
+[Constructor Lab compared repeated input](https://github.com/lilinping/constructor-lab#what-changed-in-two-projects) · [AI Native checked the published build](https://github.com/lilinping/ai-native-development-workflow#projects-that-used-the-workflow)
 
 [简体中文](README.zh-CN.md) · [Install](#install) · [Full guide](GUIDE.md) · [Benchmark details](GUIDE.md#measurements) · [Offline demo](GUIDE.md#reproduce-the-timing-example-offline)
-
-[Check one slow conversation](GUIDE.md#review-one-slow-chat) to see how much time went into requests and how much went into tools. In [one Mac case](CASE-STUDY.zh-CN.md#排查证据) (Chinese), the tools finished quickly, so the developer could focus on request latency. [Try the timing example](examples/pause.py) offline.
 
 <a id="what-v0120-helps-you-decide"></a>
 
 ## What problems does it solve?
 
-| What you notice | How Doctor helps |
+| What’s getting in your way? | What Doctor helps you do |
 | --- | --- |
-| **A single turn takes 20 minutes with long stretches of no visible progress.** | See how much time went into waiting for responses, retrying connections, running tools and compacting context. Find the delay worth fixing first. |
-| **Codex pauses to compact context every few messages.** | Check when and how often compaction runs. If it starts too early, adjust the threshold with your approval to reduce interruptions. |
-| **The same project instructions accompany every request, yet cache hits are low.** | Keep fixed instructions first and changing details last so more requests share a cacheable prefix. When the chat still retains the instructions, send just the change. |
-| **Codex keeps reconnecting.** | Look for signs of a dropped connection, service overload or a quota limit. Compare direct and proxy connections. Check how the original turn ended before retrying. Doctor cannot raise a quota. |
-| **Codex stalls on the same tool at startup.** | Identify the failing tool, disable it if you no longer need it and verify that Codex starts correctly. |
-| **Instructions from another project keep surfacing in new chats.** | Check whether Codex loads shared memories automatically. Turn off automatic loading for new chats while keeping existing memories and history. |
+| **A task seems stuck** | Open one slow conversation. Check how much time went into waiting for responses, connection retries, tools and context compaction. |
+| **Codex keeps reconnecting** | Compare direct and proxy connections. Look for signs of a dropped connection, an overloaded service or a quota limit. Check the original request before retrying. |
+| **Long chats pause too often** | See when Codex compacts its context and how often. If it starts too early, approve a threshold change and check the effect on similar tasks. |
+| **The same instructions and code keep going back in** | Put stable instructions first for cache reuse. Send only changes while the chat retains the original. Read Python functions or classes by name and restore the full selection when the context is gone. |
+| **A tool stalls at startup** | Identify which tool keeps failing. If you no longer need it, disable it and check that Codex starts normally. |
+| **New chats inherit unrelated instructions** | Check automatic memory loading. You can turn it off for new chats while preserving existing memories and history. |
 
-Preview settings before applying them. Doctor backs up the original configuration so you can restore it. Compare waits, retries and compactions on similar workloads to see what changed.
-
-In the Mac case, Codex produced no text for about 23 minutes. About 22 minutes went into waiting for responses to start. Tools ran for under 10 seconds in total.
-
-**Before rerunning a command that writes a file**, open the file and check its contents. Even a completed turn in Doctor’s report leaves the outcome of that write unverified.
+**How do you know a change helped?** Preview settings before applying them. Doctor backs up the original configuration so you can restore it. Compare waits, retries and compactions, then use Codex usage records to check cache hits and uncached input together. The public tool cannot read your provider’s bill or increase your quota.
 
 [Repeated file or image reads after recovery](GUIDE.md#repeated-file-or-image-reads-after-recovery) · [Try the repeat-read demo](GUIDE.md#see-when-doctor-skips-a-repeat-read) · [Read code on demand](GUIDE.md#read-less-during-long-coding-tasks)
+
+| Related project | What it verified |
+| --- | --- |
+| Constructor Lab | Resending the full brief and sending just the change each passed 4/4 deliveries. Sending just the change reduced uncached input by 5.69% and 5.97% in two batches. |
+| AI Native | Two builds shared the [v0.12.0](https://github.com/lilinping/codex-latency-doctor/releases/tag/v0.12.0) label. The corrected build passed 3/3 source-reading checks, up from 2/3, and matched the release. |
+
+## Start with one slow conversation
+
+[Check one slow conversation](GUIDE.md#review-one-slow-chat) or [try the timing example](examples/pause.py) offline. In [one Mac case](CASE-STUDY.zh-CN.md#排查证据) (in Chinese), Codex produced no text for about 23 minutes. About 22 minutes went into waiting for responses to start. Tools ran for under 10 seconds in total. That gave the developer a reason to investigate the connection first.
+
+**Before rerunning a command that writes a file**, open the file and check its contents. Even a completed turn in Doctor’s report leaves the outcome of that write unverified.
 
 ## Cache history on one machine
 
