@@ -1,13 +1,13 @@
 # Codex Doctor
 
-**Codex Doctor is a local diagnostic skill that helps developers trace long pauses in Codex tasks.** It shows when frequent compactions and connection retries interrupt work, flags repeated file and image reads, and helps improve prompt cache hits by keeping instructions stable and sending only changes on follow-ups.
+**Codex Doctor helps you cut idle time during long Codex tasks, reduce repeated input and improve prompt cache reuse.** When a turn takes tens of minutes, it checks local logs for slow responses, repeated reconnects and frequent context compaction. It flags files and images read again after recovery. Fetching Python definitions by name cuts unnecessary input. Keeping instructions stable and sending only changes while the chat retains those rules can improve prompt cache reuse. Doctor also helps identify plugins that fail at startup and old memories that interfere with new chats. You can preview targeted settings changes, verify the result and roll back.
 
 [Constructor Lab compared repeated input](https://github.com/lilinping/constructor-lab#what-changed-in-two-projects) · [AI Native checked the published build](https://github.com/lilinping/ai-native-development-workflow#projects-that-used-the-workflow)
 
 [简体中文](README.zh-CN.md) · [Install](#install) · [Full guide](GUIDE.md) · [Benchmark details](GUIDE.md#measurements) · [Offline demo](GUIDE.md#reproduce-the-timing-example-offline)
 
-- [First output](#reconnecting-or-no-noticeable-improvement) · After a manual switch to HTTP on one machine, median time to first token fell from **113.12 s to 4.05 s** across two batches of eight turns each.
-- [Cache reuse](#did-the-input-cache-help) · In the first batch, sending only changes while the chat retained the rules raised the hit rate from **96.68% to 98.58%** (two follow-ups per method). This does not establish cost savings.
+- [First output](#reconnecting-or-no-noticeable-improvement) · We ran the same eight turns twice on one machine at different times. After a manual switch to HTTP, the median wait for the first token fell from **113.12 s to 4.05 s**. Installing Doctor leaves the connection unchanged.
+- [Cache reuse](#did-the-input-cache-help) · In the first batch, we compared two follow-ups per method with the original rules still in context. Sending only the change cut total uncached input from **809 to 340 tokens** and raised the hit rate from **96.68% to 98.58%**. These figures cannot predict your bill.
 
 <a id="what-v0120-helps-you-decide"></a>
 
