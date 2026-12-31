@@ -1,0 +1,28 @@
+{
+  "window_hours": 1,
+  "captured_at_utc": "2026-01-01T10:00:00+00:00",
+  "config": {},
+  "power": {
+    "status": "unsupported_platform"
+  },
+  "logs": {
+    "status": "ok",
+    "rows_scanned": 23,
+    "truncated": false,
+    "model_step_to_http_headers_seconds": {
+      "samples": 4,
+      "median": 9,
+      "at_least_30_seconds": 0,
+      "at_least_120_seconds": 0
+    },
+    "tool_call_elapsed_ms": {
+      "samples": 0,
+      "median": null
+    },
+    "compaction_requests": {
+      "pre_turn": 2,
+      "mid_turn": 1,
+      "other": 0
+    }
+  }
+}

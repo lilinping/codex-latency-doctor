@@ -2,16 +2,22 @@
 
 [English](README.md) · [技能说明](skills/codex-latency-doctor/SKILL.md) · [发布版本](https://github.com/lilinping/codex-latency-doctor/releases) · [MIT 许可证](LICENSE)
 
-**Codex 一轮跑了几十分钟，中间到底在等什么？** 给 `codex-latency-doctor` 一个时间范围或对话 ID，用本机报告找出有记录的最长等待，核对当时是在跑工具、等请求返回响应头、反复重连，还是在压缩长对话。几段记录有重叠或缺口时，无法解释的时间先留空。
+**Codex 跑了 20 分钟，时间花在等响应、运行工具，还是压缩上下文？** 给 Doctor 一个对话 ID 或时间范围，它会在本机记录里找证据。先看清哪一步卡住，再决定是否重试。
 
-同类任务可以对比响应头等待、成功轮次耗时、失败和中断次数。缓存命中要看服务端的缓存输入量与总输入量，实际扣费要查对应账号的账单。
+在仓库根目录用 Python 3.11 或更高版本运行下面的命令。这个例子无需账号，也不会打开个人对话。
+
+```sh
+python3 -B skills/codex-latency-doctor/scripts/doctor.py --json compare examples/before.json examples/after.json
+```
+
+[前一份](examples/before.json)和[后一份](examples/after.json)都是虚构的一小时报告，各含 4 次等待响应头的记录。中位数从 **12.5 秒降到 9 秒**。两份报告都没有工具耗时样本，差值保留为 `null`。两份报告各记了 3 次压缩请求，压缩耗时仍然未知。
 
 <a id="v0120-能帮你判断什么"></a>
 <a id="前后对比到底改善了什么"></a>
 
 | 可以核对什么 | 示例结果 | 还不能确定什么 |
 | --- | --- | --- |
-| 两份合成报告，每份覆盖一小时，各含 4 次响应头等待 | 中位数从 **12.5 秒变为 9 秒**。两份报告都缺工具耗时样本，差值为 `None` | 第一段可见内容何时出现，真实工作能否提速 |
+| 两份合成报告，每份覆盖一小时，各含 4 次响应头等待 | 中位数从 **12.5 秒变为 9 秒**。两份报告都缺工具耗时样本，差值为 `null` | 第一段可见内容何时出现，真实工作能否提速 |
 | 每次都发 `Keep tests` 和 `Fix typo`，与对话仍保留规则时只发改动相比 | 输入从 **20 个 UTF-8 字节减到 8 个**。前者包含两个换行符 | 服务端缓存命中、实际扣费和节省的时间 |
 | [一台 Mac 的短期观察](CASE-STUDY.zh-CN.md)，没有设置对照组 | 工具启动报错消失，短请求耗时从约 **8 秒变为 9 至 12 秒** | 耗时变化是否由这次调整引起 |
 
@@ -27,29 +33,11 @@ $codex-latency-doctor:codex-latency-doctor 上一轮跑了 20 分钟，中间哪
 
 ### 离线复现等待时间示例
 
-在 macOS 或 Linux 的仓库根目录用 Python 3.12 运行下面的命令。[对照测试](tests/test_comparison.py)会用虚构数据创建两份临时报告，无需 Codex 账号，也不读取个人对话。
+开头的命令使用公开版 CLI 和仓库自带的两份报告。`metrics.model_header_median` 给出前后中位数及样本量。`metrics.tool_median.change` 缺少证据时保留为空，填 0 会误导读者。
 
-```sh
-PYTHONPATH=skills/codex-latency-doctor/scripts:tests python3.12 -BS - <<'PY'
-from test_comparison import ComparisonTests
-from codex_latency_doctor.comparison import compare_audits
+**试一次错误输入。** 复制后一份报告，把 `at_least_30_seconds` 改为 8，保留 `samples` 为 4，再用这份副本比较。旧版可能算出多等了 7 次，但 4 次样本中不可能有 8 次长等待。0.12.1 将矛盾计数和对应差值留空，仍展示独立的中位数。[回归测试](tests/test_comparison.py)
 
-case = ComparisonTests()
-case.setUp()
-try:
-    case.write(case.snapshot(8), case.snapshot(10, median=9))
-    metrics = compare_audits(case.before, case.after)["metrics"]
-    print(metrics["model_header_median"])
-    print(metrics["tool_median"]["change"])
-finally:
-    case.doCleanups()
-PY
-```
-
-```text
-{'before': 12.5, 'after': 9, 'change': -3.5, 'before_samples': 4, 'after_samples': 4}
-None
-```
+**公开版的范围。** CLI 汇总已有事件及可核对的耗时。[Mac 个案](CASE-STUDY.zh-CN.md)记录了个人环境中的调整，安装软件不会自动套用那些修改。压缩、输入字节、缓存命中和实际扣费各需对应证据。记录解释不了的时间仍然无法判定为空等。
 
 ## 安装教程
 
@@ -65,10 +53,10 @@ codex plugin list --marketplace lilinping-tools --json
 
 确认已安装、已启用、来源为 Git。Codex 启动时会检查更新。手动刷新可运行 `codex plugin marketplace upgrade lilinping-tools`。先在新对话中确认能选到技能，再把旧副本移出技能目录备份。
 
-如果需要固定版本，在 Codex 里发送下面的指令。技能名为 `$codex-latency-doctor`，该副本会停留在指定版本。下文按当前仓库说明，[v0.12.0 发布版](https://github.com/lilinping/codex-latency-doctor/releases/tag/v0.12.0)可能缺少 `main` 上新增的字段。
+如果需要固定版本，在 Codex 里发送下面的指令。技能名为 `$codex-latency-doctor`，该副本会停留在指定版本。下文按当前仓库说明，[v0.12.1 发布版](https://github.com/lilinping/codex-latency-doctor/releases/tag/v0.12.1)可能缺少 `main` 上新增的字段。
 
 ```text
-$skill-installer Install https://github.com/lilinping/codex-latency-doctor/tree/v0.12.0/skills/codex-latency-doctor
+$skill-installer Install https://github.com/lilinping/codex-latency-doctor/tree/v0.12.1/skills/codex-latency-doctor
 ```
 
 ### Windows PowerShell 安装 CLI
@@ -184,7 +172,7 @@ codex-latency-doctor --json prompt --compare --rules rules.md --task change.md
 
 用同一批请求的真实计数计算，**缓存输入 token 总数除以输入 token 总数**，分母包含命中缓存的部分。总输入减去缓存输入，得到未命中数。冷启动、压缩后首轮和普通续轮分别统计。计数缺失或总输入为零时，命中占比未知。
 
-Doctor v0.12.0 不采集服务端 `cached_input_tokens` 或账单。实际扣费要核对相应账号同一时段的用量和账单。仅凭本地输入缩短、复用回执或缓存占比，都无法认定节省了费用。
+Doctor v0.12.1 不采集服务端 `cached_input_tokens` 或账单。实际扣费要核对相应账号同一时段的用量和账单。仅凭本地输入缩短、复用回执或缓存占比，都无法认定节省了费用。
 
 ### 对比优化前后
 

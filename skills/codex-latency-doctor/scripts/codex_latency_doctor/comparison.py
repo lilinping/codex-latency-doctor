@@ -116,7 +116,15 @@ def _measurements(report: dict, coverage: dict) -> dict:
     headers = group("model_step_to_http_headers_seconds")
     header_samples = _count(headers.get("samples"))
     slow = _count(headers.get("at_least_30_seconds"))
-    slow_pct = round(100 * slow / header_samples, 2) if header_samples and slow is not None and slow <= header_samples else None
+    very_slow = _count(headers.get("at_least_120_seconds"))
+    # Both thresholds count the same sampled waits. A missing field stays unknown.
+    if not header_samples or (slow is not None and slow > header_samples):
+        slow = None
+    if not header_samples or (very_slow is not None and very_slow > header_samples):
+        very_slow = None
+    if slow is not None and very_slow is not None and very_slow > slow:
+        slow = very_slow = None
+    slow_pct = round(100 * slow / header_samples, 2) if slow is not None else None
     p90 = logs.get("model_header_p90_seconds")
     if not header_samples or header_samples < 10 or type(p90) not in (int, float) or not 0 <= p90 <= 3600:
         p90 = None
@@ -133,8 +141,8 @@ def _measurements(report: dict, coverage: dict) -> dict:
         "slow_header_pct": (slow_pct, header_samples),
         "affected_turns": (affected, None),
         "model_header_max": duration(headers, "max"),
-        "model_header_at_least_30s": (_count(headers.get("at_least_30_seconds")) if header_samples else None, header_samples),
-        "model_header_at_least_120s": (_count(headers.get("at_least_120_seconds")) if header_samples else None, header_samples),
+        "model_header_at_least_30s": (slow, header_samples),
+        "model_header_at_least_120s": (very_slow, header_samples),
         "compaction_requests": (sum(phases) if None not in phases else None, None),
         "mid_turn_compaction_requests": (_count(requests.get("mid_turn")), None),
         "compaction_median": duration(compaction_time, "median"),

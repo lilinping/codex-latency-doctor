@@ -4,3 +4,5 @@ include skills/codex-latency-doctor/LICENSE
 include skills/codex-latency-doctor/SKILL.md
 include skills/codex-latency-doctor/references/recovery.md
 include skills/codex-latency-doctor/scripts/doctor.py
+include examples/before.json
+include examples/after.json

@@ -2,16 +2,22 @@
 
 [简体中文](README.zh-CN.md) · [Skill instructions](skills/codex-latency-doctor/SKILL.md) · [Releases](https://github.com/lilinping/codex-latency-doctor/releases) · [MIT license](LICENSE)
 
-**One Codex turn took 20 minutes. What was it waiting for in the middle?** Give `codex-latency-doctor` a time window or chat ID. Use its local report to find the longest recorded wait and check whether a tool was running, a request was waiting for headers, the connection was retrying or Codex was compacting context. When the records overlap or have gaps, leave the unexplained time open.
+**A Codex turn took 20 minutes. Did a request stall, did a tool run slowly, or did context compaction interrupt the work?** Doctor reads local evidence. Give it a chat ID or time window to check those possibilities before you rerun a job.
 
-Compare similar turns by time to response headers, successful turn duration, failures and interruptions. For cache reuse, check the provider’s cached and total input counts. For actual charges, check the account’s bill.
+Try a comparison without opening a personal chat. Run this at the repository root with Python 3.11 or later.
+
+```sh
+python3 -B skills/codex-latency-doctor/scripts/doctor.py --json compare examples/before.json examples/after.json
+```
+
+Both [before](examples/before.json) and [after](examples/after.json) are fictional one-hour reports. Each contains four waits for HTTP headers. The median falls from **12.5 s to 9 s**. The tool-time difference stays `null` because there are no tool samples. Both reports record three compaction requests. Neither measures how long compaction took.
 
 <a id="what-v0120-helps-you-decide"></a>
 <a id="before-and-after-what-did-users-actually-gain"></a>
 
 | What you can check | Example result | What remains unknown |
 | --- | --- | --- |
-| Two synthetic one-hour reports, four header waits each | Median **12.5 s → 9.0 s**. The tool-time difference is `None` because both reports lack tool samples | Time to the first visible answer and any real-world speedup |
+| Two synthetic one-hour reports, four header waits each | Median **12.5 s → 9.0 s**. The tool-time difference is `null` because both reports lack tool samples | Time to the first visible answer and any real-world speedup |
 | Sending `Keep tests` with `Fix typo` versus sending just the change in a chat that retains the rules | **20 → 8 UTF-8 bytes**. The longer input includes two line breaks | Provider cache hits, actual charges and time saved |
 | [A short, uncontrolled Mac observation](CASE-STUDY.zh-CN.md) after fixing tool startup errors | Those errors disappeared. Short requests took about **8 s before and 9–12 s after** | Whether the change caused the timing difference |
 
@@ -27,29 +33,11 @@ $codex-latency-doctor:codex-latency-doctor One turn took 20 minutes. Which part 
 
 ### Reproduce the timing example offline
 
-Run this from the repository root on macOS or Linux with Python 3.12. The [comparison test](tests/test_comparison.py) creates two temporary reports with fictional data. It works without a Codex account or access to your chat history.
+The opening command runs the public CLI against files included in this checkout. Read `metrics.model_header_median` for the two medians and the sample counts. Look at `metrics.tool_median.change` for missing timing evidence. A recorded zero and a missing value have different meanings.
 
-```sh
-PYTHONPATH=skills/codex-latency-doctor/scripts:tests python3.12 -BS - <<'PY'
-from test_comparison import ComparisonTests
-from codex_latency_doctor.comparison import compare_audits
+**Check the denominator.** In a copy of the second report, change `at_least_30_seconds` to 8 while keeping `samples` at 4. Run the comparison with that copy. Version 0.12.1 leaves the affected count and its change unknown. Earlier versions could report an increase of seven waits from those impossible numbers. The independent median remains visible. [Regression tests](tests/test_comparison.py)
 
-case = ComparisonTests()
-case.setUp()
-try:
-    case.write(case.snapshot(8), case.snapshot(10, median=9))
-    metrics = compare_audits(case.before, case.after)["metrics"]
-    print(metrics["model_header_median"])
-    print(metrics["tool_median"]["change"])
-finally:
-    case.doCleanups()
-PY
-```
-
-```text
-{'before': 12.5, 'after': 9, 'change': -3.5, 'before_samples': 4, 'after_samples': 4}
-None
-```
+**What the public build measures.** The CLI reports recorded events and selected timings. The [Mac case study](CASE-STUDY.zh-CN.md) describes one local setup. Changes made on that machine do not become defaults when you install this package. Context compaction, input bytes, cache reuse and money spent each need their own evidence. The report cannot tell how much of an unexplained interval was idle.
 
 ## Install
 
@@ -65,10 +53,10 @@ codex plugin list --marketplace lilinping-tools --json
 
 Check that the plugin is enabled, installed and sourced from Git. Codex checks for updates at startup. To refresh manually, run `codex plugin marketplace upgrade lilinping-tools`. Verify the skill appears in a new chat before moving an older copy outside the skills directory.
 
-For a fixed snapshot, enter the following in Codex. This copy appears as `$codex-latency-doctor` and stays pinned. Examples below describe this checkout. The [v0.12.0 release](https://github.com/lilinping/codex-latency-doctor/releases/tag/v0.12.0) may lack newer fields on `main`.
+For a fixed snapshot, enter the following in Codex. This copy appears as `$codex-latency-doctor` and stays pinned. Examples below describe this checkout. The [v0.12.1 release](https://github.com/lilinping/codex-latency-doctor/releases/tag/v0.12.1) may lack newer fields on `main`.
 
 ```text
-$skill-installer Install https://github.com/lilinping/codex-latency-doctor/tree/v0.12.0/skills/codex-latency-doctor
+$skill-installer Install https://github.com/lilinping/codex-latency-doctor/tree/v0.12.1/skills/codex-latency-doctor
 ```
 
 ### Install the CLI in Windows PowerShell
@@ -184,7 +172,7 @@ For a first request use `prompt --rules rules.md --task first.md` with trusted i
 
 Use actual per-request counters from the same workload. Divide **total cached input tokens by total input tokens**, including cached tokens in the denominator. Subtract the cached count to report uncached input. Separate cold starts, first turns after compaction and ordinary follow-ups. Missing counters or zero total input leave the share unknown.
 
-Doctor v0.12.0 does not collect provider `cached_input_tokens` or billing records. Confirm actual charges against the relevant account's usage and invoice for the same period. A smaller prompt, a local reuse receipt or a cache percentage alone cannot establish a saving.
+Doctor v0.12.1 does not collect provider `cached_input_tokens` or billing records. Confirm actual charges against the relevant account's usage and invoice for the same period. A smaller prompt, a local reuse receipt or a cache percentage alone cannot establish a saving.
 
 ## Compare before and after a change
 
