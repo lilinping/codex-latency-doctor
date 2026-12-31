@@ -1,27 +1,35 @@
 # Codex Doctor
 
-Codex Doctor is a local diagnostic tool for developers using Codex. It helps reduce avoidable waits in long tasks by showing when context compaction and connection retries interrupt work. It flags repeated file and image reads, retrieves Python definitions by name and helps you reuse the prompt cache by keeping instructions stable and preparing only the changes for follow-ups.
+**Codex Doctor is a local diagnostic skill that helps developers trace long pauses in Codex tasks.** It shows when frequent compactions and connection retries interrupt work, flags repeated file and image reads, and helps improve prompt cache hits by keeping instructions stable and sending only changes on follow-ups.
 
 [Constructor Lab compared repeated input](https://github.com/lilinping/constructor-lab#what-changed-in-two-projects) · [AI Native checked the published build](https://github.com/lilinping/ai-native-development-workflow#projects-that-used-the-workflow)
 
 [简体中文](README.zh-CN.md) · [Install](#install) · [Full guide](GUIDE.md) · [Benchmark details](GUIDE.md#measurements) · [Offline demo](GUIDE.md#reproduce-the-timing-example-offline)
 
+- [First output](#reconnecting-or-no-noticeable-improvement) · After a manual switch to HTTP on one machine, median time to first token fell from **113.12 s to 4.05 s** across two batches of eight turns each.
+- [Cache reuse](#did-the-input-cache-help) · In the first batch, sending only changes while the chat retained the rules raised the hit rate from **96.68% to 98.58%** (two follow-ups per method). This does not establish cost savings.
+
 <a id="what-v0120-helps-you-decide"></a>
 
 ## What problems does it solve?
 
+The public skill analyzes local records, retrieves selected code and prepares shorter follow-ups. You decide whether to retry, switch connections or change settings.
+
 | Symptom | What to check in the local record | What you can do next |
 | --- | --- | --- |
 | A turn goes quiet | Compare response waits, tool calls and compaction intervals. They can overlap. Leave gaps without evidence unassigned. | Check the last completed action and its output before repeating any write. |
-| Codex keeps reconnecting | Look for a dropped connection, service overload or quota error. An optional network probe compares direct and proxy routes. | Check the original request status. Only change routes if the evidence points there. A different route cannot replenish quota. |
-| Long chats pause during compaction | Count compactions and check what gets read immediately after recovery. | Restore only missing context. Preview a threshold change if comparable tasks consistently compact too early. |
-| Instructions, files or images keep coming back | Look for consecutive matching reads. A changed file or a new inspection can justify another read. | Keep stable rules at the start, send only the change when safe and fetch Python definitions by name. |
+| Codex keeps reconnecting | Look for a dropped connection, service overload or quota error. An optional network probe compares direct and proxy routes. | Check the original request status. [Only change routes](#reconnecting-or-no-noticeable-improvement) if the evidence points there. A different route cannot replenish quota. |
+| Long chats pause during compaction | Count compactions and check what gets read immediately after recovery. | Restore only missing context. [Preview a threshold change](#preview-settings) if comparable tasks consistently compact too early. |
+| Files or images keep reappearing | Look for consecutive matching reads. Check whether the file or the inspection goal changed. | [Reuse valid results](GUIDE.md#repeated-file-or-image-reads-after-recovery). Fetch Python definitions by name. Read again when material changed or was lost. |
+| Each follow-up repeats the brief | Compare local bytes for the two prompts, then check uncached input in actual requests. | [Put stable rules first](#prepare-follow-up). Send only the change while the chat retains the rules. Restore the brief after a reset. |
 | Startup stalls on a tool | Identify the MCP server that repeatedly fails and check whether the task depends on it. | Preview disabling just that server. Verify startup and test the affected workflow before keeping the change. |
 | New chats pick up unrelated instructions | Check shared memory use and reads of the global index around recovery. | You can turn off automatic memory use for new chats while keeping stored memories and history. |
 
 ## Start with one slow conversation
 
 In [one Mac investigation](CASE-STUDY.zh-CN.md#排查证据) (in Chinese), **23 minutes passed without a text update**. About 22 minutes went into waiting for responses to start. Tools ran for under 10 seconds in total. That pointed us toward the request timeline first. The wait alone could not tell us whether the network or the model was responsible.
+
+Installing Doctor leaves connections unchanged. Neither faster runs nor lower bills are guaranteed.
 
 [Review one conversation](GUIDE.md#review-one-slow-chat) or run the [offline example](examples/pause.py). With the CLI installed, replace `THREAD_ID` with the affected chat ID. The first command reviews up to 25 turns. Use the second for recent retries.
 
@@ -31,6 +39,8 @@ codex-latency-doctor reconnect THREAD_ID --hours 1
 ```
 
 **Before rerunning a command that writes a file**, open the file and check its contents. Even a completed turn in Doctor’s report leaves the outcome of that write unverified.
+
+<a id="prepare-follow-up"></a>
 
 ### Reuse the brief without losing a requirement
 
@@ -47,6 +57,8 @@ Use the second command only when the same chat still has the rules and all neces
 For code, `focus` selects named top-level Python functions or classes. Pass `--retained RECEIPT` only while you still have the complete selection. Unchanged requests get a short acknowledgement. Changed source returns the selection again. After compaction omit the receipt to fetch the full selection, and read dependencies separately.
 
 [Repeated file or image reads after recovery](GUIDE.md#repeated-file-or-image-reads-after-recovery) · [Try the repeat-read demo](GUIDE.md#see-when-doctor-skips-a-repeat-read) · [Read code on demand](GUIDE.md#read-less-during-long-coding-tasks)
+
+<a id="preview-settings"></a>
 
 ### Preview a change and decide whether to keep it
 
