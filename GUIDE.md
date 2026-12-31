@@ -189,6 +189,42 @@ Use actual per-request counters from the same workload. Divide **total cached in
 
 Doctor v0.12.1 does not collect provider `cached_input_tokens` or billing records. Confirm actual charges against the relevant account's usage and invoice for the same period. A smaller prompt, a local reuse receipt or a cache percentage alone cannot establish a saving.
 
+<a id="measurements"></a>
+
+### What changed on a real handoff task?
+
+We used the same 16 answers for two comparisons. **Within each batch** we varied how much text the user sent on a follow-up. **Across batches** we compared connection methods. Each comparison answers a different question.
+
+**Setup.** We anonymized a real handoff, asked Codex to check six records and then narrowed the scope to five. Each batch had four fresh chats with two turns each. Every chat started with the full brief. The follow-ups used this order — resend, change only, change only, resend. Both batches used the same model, reasoning effort and scoring rules. All 16 answers matched the expected fields, types and values.
+
+#### 1. Sending less repeated text improved the cache hit rate
+
+We used `prompt --rules rules.md --task delta.md` to resend the instructions. When the chat retained all the rules, we used `prompt --follow-up retained --task delta.md` to send the change alone. Each follow-up shrank from 998 to 151 UTF-8 bytes.
+
+| Sample | Resend, cached / total input | Change only, cached / total input | Uncached input tokens |
+| --- | ---: | ---: | ---: |
+| First batch, follow-ups | 23,532 / 24,341 | 23,548 / 23,888 | 809 → 340, down 58.0% |
+| Repeat, follow-ups | 23,528 / 24,248 | 23,528 / 23,778 | 720 → 250, down 65.3% |
+| First batch, including initial turns | 39,916 / 47,879 | 39,932 / 47,442 | 7,963 → 7,510, down 5.7% |
+| Repeat, including initial turns | 39,912 / 47,782 | 39,912 / 47,312 | 7,870 → 7,400, down 6.0% |
+
+Each cell totals two chats. In the first batch, follow-ups had 16 more cached tokens and 453 fewer input tokens. In the repeat, cached tokens stayed constant while input fell by 470 tokens. Less repeated input explains most of the higher hit rate. Mean follow-up time went from 115.97 s to 115.78 s in the first batch and from 5.15 s to 5.59 s in the repeat. We saw no consistent speedup from shorter prompts.
+
+#### 2. Diagnosing connection retries cut the wait
+
+A separate trace showed repeated WebSocket attempts until Codex fell back to HTTP 111.807 seconds after launch. We excluded that diagnostic run from the comparison. For the repeat, we manually selected HTTP for new processes, kept the same service and sign-in method, and enabled extra connection logging. Inputs matched across batches for every turn.
+
+| Eight turns per batch | Original connection | HTTP from the start |
+| --- | ---: | ---: |
+| Median time to first token | 113.12 s | 4.05 s |
+| Median process time from launch to exit | 116.02 s | 5.51 s |
+| Sum of all eight process times | 927.60 s | 44.07 s |
+| Correct answers | 8/8 | 8/8 |
+
+Time to first token starts at the beginning of a turn and includes model processing. Total process time already includes that interval. The records cannot isolate idle time or per-turn charges. Batches ran at different times, so these figures describe this network and workload.
+
+**Version and sources.** We ran [Doctor v0.11.0](https://github.com/lilinping/codex-latency-doctor/releases/tag/v0.11.0) and used native Codex per-turn token counts and local timers. The [prompt code](skills/codex-latency-doctor/scripts/codex_latency_doctor/prompt.py) in v0.12.1 is identical. An offline replay with v0.12.1 reproduced all 16 inputs byte for byte. Timings come from the original live runs.
+
 ## Compare before and after a change
 
 After the baseline workload, save the first report. Wait for a separate one-hour window with the same task, model, effort, tool mix and similar initial context before saving the second. Use fresh filenames.
